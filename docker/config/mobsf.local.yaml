@@ -1,0 +1,30 @@
+mode: external
+
+docker:
+  image: opensecurity/mobile-security-framework-mobsf:latest
+  container_name: scanner-mobsf
+  base_url: ""
+  startup_timeout_seconds: 300
+  request_timeout_seconds: 120
+  auto_pull: false
+  auto_start: false
+  username: mobsf
+  password: mobsf
+  api_key: ""
+
+external:
+  base_url: ""
+  api_key: ""
+
+analysis:
+  export_pdf: false
+  fetch_scorecard: true
+  report_poll_enabled: true
+  report_poll_interval_seconds: 10
+  report_poll_timeout_seconds: 900
+  report_poll_request_timeout_seconds: 30
+
+dynamic:
+  enabled: false
+  analyzer_identifier: ""
+  host_gateway: false

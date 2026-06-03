@@ -1,0 +1,190 @@
+# Exportación Docker Completa Del ABA Scanner
+
+Este documento guía la migración Docker del scanner usando WSL como entorno de desarrollo y Docker Compose como runtime principal.
+
+Estado al 2026-05-26: Docker Compose ya levanta la plataforma base completa sin MobSF embebido.
+
+## Objetivo
+
+Entregar un runtime portable con:
+
+- `web`: interfaz Next.js.
+- `api`: FastAPI.
+- `worker`: Celery con herramientas pesadas de análisis.
+- `postgres`: base de datos de plataforma.
+- `redis`: cola Celery y eventos.
+- `minio`: infraestructura S3-compatible disponible para storage.
+
+Defaults decididos:
+
+- IA/Codex desactivada por defecto.
+- MobSF excluido del compose base; queda como integración externa opcional.
+- Resultados persistidos en `${SCANNER_DOCKER_RESULTS_HOST_ROOT}`, montado en contenedores como `/data/results`.
+- Configuración persistida en `${SCANNER_DOCKER_CONFIG_HOST_ROOT}`, montada como `/app/config`.
+- WSL/systemd queda soportado como modo legacy; no es el flujo principal.
+
+## Estado Implementado
+
+### Estructura Docker
+
+- `docker/Dockerfile` multi-stage con targets `api` y `worker`.
+- `docker/web.Dockerfile` para Next.js en modo producción.
+- `docker/config/platform.local.yaml`, `scanner.local.yaml` y `mobsf.local.yaml`.
+- `.env.docker.example`.
+- `scripts/docker/aba-docker-wsl` para inicializar y operar el stack.
+- `.dockerignore` excluye venvs, `node_modules`, `.next`, resultados, logs y `tools/bin/`.
+
+### Compose
+
+`docker-compose.yml` levanta:
+
+- `postgres`
+- `redis`
+- `minio`
+- `api`
+- `worker`
+- `web`
+
+Puertos expuestos:
+
+- Web: `3000`
+- API: `8001`
+- Postgres: `5432`
+- Redis: `6379`
+- MinIO: `9000/9001`
+
+### Worker Full
+
+La imagen `worker` concentra herramientas pesadas:
+
+- Sistema: `file`, `binutils`, `openssl`, `unzip`, `zip`, `cpio`, `e2fsprogs`, `squashfs-tools`, `erofs-utils`, `lz4`, `openjdk-17`.
+- Android/APK: `jadx`, `apktool`, `aapt`, fallback `apkanalyzer`.
+- Firmware/binarios: `payload-dumper-go`, `simg2img`, `fsck.erofs`, `rabin2`, `avbtool`, `unpack_bootimg.py`, `binwalk`.
+- Seguridad/SBOM: `gitleaks`, `trufflehog`, `syft`, `grype`.
+- Python RE: `apkleaks`, `unblob`, `capa`, `floss`.
+
+`avbtool` y `unpack_bootimg.py` se mantienen en `docker/vendor-tools/` para evitar depender de URLs inestables durante cada build.
+
+### Configuración
+
+Docker usa:
+
+- `SCANNER_REPO_ROOT=/app`
+- `SCANNER_RESULTS_ROOT=/data/results`
+- `SCANNER_CONFIG_DIR=/app/config`
+- `SCANNER_TOOLS_DIR=/opt/scanner/tools/bin`
+- `SCANNER_DOCKER_RESULTS_HOST_ROOT=<repo>/docker-data/results` en el host WSL.
+- `SCANNER_DOCKER_CONFIG_HOST_ROOT=<repo>/docker-data/config` en el host WSL.
+- `NEXT_PUBLIC_EDITOR_PATH_MAPPINGS=/data/results=<repo>/docker-data/results` para que los links de VS Code traduzcan rutas internas del contenedor.
+- `NEXT_PUBLIC_WSL_DISTRO_NAME=<distro_wsl>` para generar links `\\wsl.localhost\<distro>\...`.
+
+La configuración Docker incluye limpieza de dominios con:
+
+- `59` dominios exactos.
+- `32` patrones regex.
+- aplicación sobre `domains`, `urls` y `endpoints`.
+
+## Comandos Operativos
+
+Levantar plataforma:
+
+```bash
+scripts/docker/aba-docker-wsl init
+scripts/docker/aba-docker-wsl up
+```
+
+Rebuild de servicios propios:
+
+```bash
+scripts/docker/aba-docker-wsl build
+scripts/docker/aba-docker-wsl up
+```
+
+Si se cambia desde un volumen nombrado antiguo a `docker-data/results`, copiar los resultados antes de recrear servicios:
+
+```bash
+mkdir -p docker-data/results
+docker run --rm -v scanner-tooling_scanner_results:/from -v "$PWD/docker-data/results:/to" alpine sh -lc 'cp -a /from/. /to/'
+```
+
+Validar health:
+
+```bash
+curl http://localhost:8001/api/v1/health
+curl http://localhost:3000
+scripts/docker/aba-docker-wsl status
+```
+
+Validar imports:
+
+```bash
+scripts/docker/aba-docker-wsl validate
+```
+
+Validar herramientas:
+
+```bash
+scripts/docker/aba-docker-wsl validate
+```
+
+## Pendientes Reales
+
+### 1. Paridad Fina WSL/Docker
+
+Docker ya tiene defaults funcionales, pero conviene revisar si debe declarar explícitamente toda la política fina usada en WSL:
+
+- `observable_source_filtering`
+- exclusiones APK
+- `interest_keywords`
+- límites de materialización
+- flags de herramientas externas
+
+### 2. MobSF Opcional
+
+MobSF queda fuera del compose base para reducir peso y evitar arranque lento.
+
+Opciones futuras:
+
+- `docker-compose.mobsf.yml`
+- profile `mobsf`
+- uso solo como instancia externa configurada desde Settings
+
+### 3. IA/Codex Opcional
+
+IA/Codex está desactivada por defecto para evitar consumo accidental de tokens.
+
+Si se requiere IA dentro de Docker:
+
+- instalar Codex CLI
+- montar credenciales de forma segura
+- documentar límites de tokens y toggles de job
+
+### 4. MCP En Docker
+
+El MCP existe en el repo y se instala como paquete Python, pero no hay servicio `mcp` en compose.
+
+Si se requiere:
+
+- añadir servicio `mcp`
+- definir puerto/stdio según el cliente MCP
+- documentar conexión desde Codex/Claude
+
+### 5. Prueba End-To-End
+
+Falta una prueba funcional Docker controlada:
+
+- Escanear un APK pequeño con IA desactivada.
+- Confirmar `report.json`, `analysis.json`, `analysis.md`.
+- Confirmar `readable/`, `script-results/` y observables.
+- Confirmar que MobSF no participa si está deshabilitado.
+- Confirmar resultados en `/data/results` dentro del contenedor y en `docker-data/results` desde WSL/Windows.
+
+## Aceptación De La Migración Docker
+
+La migración se puede considerar operativa cuando:
+
+- `docker compose up` deja `web`, `api` y `worker` healthy.
+- Settings muestra herramientas disponibles.
+- Un APK pequeño produce resultados completos sin IA.
+- La configuración persiste entre recreaciones si se habilita el volumen de config.
+- WSL/systemd sigue disponible como modo legacy sin cambiar resultados existentes.

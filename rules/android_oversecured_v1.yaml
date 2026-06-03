@@ -1,0 +1,851 @@
+rules:
+  - id: android.ace_dynamic_code_external_storage
+    title: Dynamic code loading from external storage
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'DexClassLoader|PathClassLoader|BaseDexClassLoader'
+      - '/sdcard|Environment\.getExternalStorageDirectory\s*\(|getExternalFilesDir\s*\(|getExternalCacheDir\s*\('
+    window_lines: 40
+    severity: high
+    confidence: high
+    cwe: [CWE-94]
+    owasp: ['OWASP Mobile M8']
+    masvs: [MASVS-CODE, MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/privacy-and-security/risks/dynamic-code-loading'
+    remediation: 'Do not load executable code from shared or external storage. If modular code is unavoidable, allow only first-party signed modules and verify signatures before loading.'
+
+  - id: android.ace_third_party_package_context
+    title: Code execution via third-party package context
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'createPackageContext\s*\('
+      - 'CONTEXT_INCLUDE_CODE|CONTEXT_IGNORE_SECURITY|,\s*3\s*\)'
+      - 'loadClass\s*\(|getMethod\s*\(|invoke\s*\('
+    window_lines: 50
+    severity: high
+    confidence: high
+    cwe: [CWE-94]
+    owasp: ['OWASP Mobile M8']
+    masvs: [MASVS-CODE, MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/reference/android/content/Context#createPackageContext(java.lang.String,int)'
+    remediation: 'Do not execute code from arbitrary installed packages. Validate signer identity before creating a package context and loading classes.'
+
+  - id: android.file_theft_via_exported_provider
+    title: Theft of arbitrary files via exported provider
+    evaluator: component_code
+    component_types: [provider]
+    require_exported: true
+    all_of:
+      - 'openFile\s*\(\s*Uri'
+      - 'getLastPathSegment\s*\(|getPath\s*\(|getEncodedPath\s*\('
+      - 'ParcelFileDescriptor\.open\s*\(|FileInputStream\s*\(|new File\s*\('
+    window_lines: 40
+    severity: high
+    confidence: high
+    cwe: [CWE-73, CWE-22]
+    owasp: ['OWASP Mobile M1', 'OWASP Mobile M2']
+    masvs: [MASVS-PLATFORM, MASVS-STORAGE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/guide/topics/providers/content-provider-basics'
+      - 'https://developer.android.com/guide/topics/manifest/provider-element'
+    remediation: 'Do not derive file paths from untrusted URI parts. Canonicalize the path, enforce a trusted base directory and reject traversal or external authorities.'
+
+  - id: android.file_overwrite_via_exported_provider
+    title: Arbitrary file overwrite via exported provider
+    evaluator: component_code
+    component_types: [provider]
+    require_exported: true
+    all_of:
+      - 'openFile\s*\(\s*Uri'
+      - 'getLastPathSegment\s*\(|getPath\s*\(|getEncodedPath\s*\('
+    any_of:
+      - 'FileOutputStream\s*\('
+      - 'MODE_WRITE_ONLY|MODE_TRUNCATE|MODE_APPEND|ParcelFileDescriptor\.MODE_'
+    window_lines: 40
+    severity: high
+    confidence: high
+    cwe: [CWE-73, CWE-22]
+    owasp: ['OWASP Mobile M1', 'OWASP Mobile M2']
+    masvs: [MASVS-PLATFORM, MASVS-STORAGE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/guide/topics/providers/content-provider-basics'
+    remediation: 'Reject untrusted file paths in provider write operations. Limit writes to fixed internal locations and validate canonical paths before opening file descriptors.'
+
+  - id: android.arbitrary_file_delete
+    title: Arbitrary file deletion from untrusted path input
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'delete\s*\(|deleteRecursively\s*\(|Files\.delete\s*\('
+      - 'readObject\s*\(|getStringExtra\s*\(|getLastPathSegment\s*\(|getPath\s*\('
+    window_lines: 40
+    severity: medium
+    confidence: medium
+    cwe: [CWE-73, CWE-22]
+    owasp: ['OWASP Mobile M2']
+    masvs: [MASVS-STORAGE, MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Never delete files based on attacker-controlled paths. Canonicalize paths and restrict operations to trusted directories.'
+
+  - id: android.fake_file_path
+    title: Untrusted file path usage without canonical validation
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'new File\s*\('
+      - 'getLastPathSegment\s*\(|getPath\s*\(|getEncodedPath\s*\(|getStringExtra\s*\(|readUTF\s*\('
+    not_any_of:
+      - 'getCanonicalPath\s*\(|normalize\s*\(|toRealPath\s*\('
+    window_lines: 25
+    severity: medium
+    confidence: medium
+    cwe: [CWE-73, CWE-22]
+    owasp: ['OWASP Mobile M2']
+    masvs: [MASVS-STORAGE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Canonicalize and normalize file paths before use. Enforce an allowlisted base directory and reject traversal sequences.'
+
+  - id: android.exported_component_no_guard
+    title: Exported component without signature-level guard
+    evaluator: component_exposure
+    component_types: [activity, service, receiver]
+    require_exported: true
+    require_intent_filter: true
+    require_missing_permission: true
+    severity: medium
+    confidence: low
+    cwe: [CWE-926]
+    owasp: ['OWASP Mobile M1']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/privacy-and-security/risks/android-exported'
+    remediation: 'Avoid exporting components unless required. If export is necessary, protect the component with a signature-level permission and validate inputs.'
+
+  - id: android.implicit_intent_hijack_sensitive
+    title: Implicit intent with potentially sensitive data
+    evaluator: component_code
+    component_types: [activity, service, receiver]
+    require_exported: true
+    all_of:
+      - 'new Intent\s*\(\s*(?:"[^"]+"|Intent\.[A-Z_]+)'
+      - 'putExtra\s*\('
+      - 'startActivity\s*\(|startService\s*\(|sendBroadcast\s*\('
+    any_of:
+      - 'token|password|secret|auth|url|session'
+    not_any_of:
+      - 'setClass\s*\(|setComponent\s*\(|setPackage\s*\('
+    window_lines: 35
+    severity: high
+    confidence: medium
+    cwe: [CWE-927, CWE-359]
+    owasp: ['OWASP Mobile M1']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Use explicit intents for sensitive operations. Do not place secrets into implicit intents and validate the destination component before dispatch.'
+
+  - id: android.implicit_intent_hijack_nonsensitive
+    title: Implicit intent launch without explicit target
+    evaluator: component_code
+    component_types: [activity, service, receiver]
+    require_exported: true
+    all_of:
+      - 'new Intent\s*\(\s*(?:"[^"]+"|Intent\.[A-Z_]+)'
+      - 'startActivity\s*\(|startService\s*\(|sendBroadcast\s*\('
+    not_any_of:
+      - 'setClass\s*\(|setComponent\s*\(|setPackage\s*\('
+    window_lines: 30
+    severity: low
+    confidence: low
+    cwe: [CWE-927]
+    owasp: ['OWASP Mobile M1']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Prefer explicit intents for internal flows or validate which applications are allowed to receive the intent.'
+
+  - id: android.nested_intent_forwarding
+    title: Exported component forwards attacker-controlled nested intent
+    evaluator: component_code
+    component_types: [activity, service, receiver]
+    require_exported: true
+    all_of:
+      - 'getParcelableExtra\s*\('
+      - 'Intent'
+      - 'startActivity\s*\(|startService\s*\(|sendBroadcast\s*\('
+    window_lines: 40
+    severity: high
+    confidence: high
+    cwe: [CWE-926]
+    owasp: ['OWASP Mobile M1']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Treat nested intents from exported components as untrusted input. Rebuild allowed intents explicitly instead of forwarding attacker-controlled ones.'
+
+  - id: android.exported_activity_set_result
+    title: Exported activity returns attacker-influenced result
+    evaluator: component_code
+    component_types: [activity]
+    require_exported: true
+    all_of:
+      - 'setResult\s*\('
+    window_lines: 0
+    severity: high
+    confidence: medium
+    cwe: [CWE-926]
+    owasp: ['OWASP Mobile M1']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Avoid `setResult` in exported activities unless the caller is authenticated and the returned data is tightly controlled.'
+
+  - id: android.grant_uri_result_forwarding
+    title: Result forwarding with granted URI permissions
+    evaluator: component_code
+    component_types: [activity]
+    require_exported: true
+    all_of:
+      - 'startActivityForResult\s*\(|registerForActivityResult\s*\('
+      - 'setResult\s*\('
+      - 'FLAG_GRANT_READ_URI_PERMISSION|FLAG_GRANT_WRITE_URI_PERMISSION'
+    window_lines: 60
+    severity: high
+    confidence: high
+    cwe: [CWE-926, CWE-266]
+    owasp: ['OWASP Mobile M1']
+    masvs: [MASVS-PLATFORM, MASVS-STORAGE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Do not forward URIs with grant flags from exported flows. Sanitize the returned URI and remove grant flags unless the caller is trusted.'
+
+  - id: android.browsable_deeplink_untrusted_sink
+    title: Browsable deep link parameter reaches sensitive sink
+    evaluator: component_code
+    component_types: [activity]
+    require_exported: true
+    require_browsable: true
+    all_of:
+      - 'getIntent\s*\(\)\.getData\s*\(|getData\s*\(\)|getQueryParameter\s*\(|Intent\.parseUri\s*\('
+    any_of:
+      - 'loadUrl\s*\(|loadDataWithBaseURL\s*\('
+      - 'startActivity\s*\(|startService\s*\(|sendBroadcast\s*\('
+      - 'new File\s*\(|FileInputStream\s*\(|FileOutputStream\s*\('
+      - 'ContentResolver\.openInputStream\s*\(|openFileDescriptor\s*\('
+      - '@Url|Request\.Builder|\.url\s*\('
+      - 'setResult\s*\('
+    not_any_of:
+      - 'getCanonicalPath\s*\(|normalize\s*\(|toRealPath\s*\('
+      - 'setClass\s*\(|setComponent\s*\(|setPackage\s*\('
+    window_lines: 45
+    severity: high
+    confidence: medium
+    cwe: [CWE-20, CWE-601, CWE-926]
+    owasp: ['OWASP Mobile M1', 'OWASP Mobile M7']
+    masvs: [MASVS-PLATFORM, MASVS-CODE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/privacy-and-security/risks/unsafe-use-of-deeplinks'
+    remediation: 'Treat deep-link parameters as untrusted. Validate scheme, host, path and allowed parameter values before using them in navigation, WebView, file, provider or request sinks.'
+
+  - id: android.intent_uri_untrusted_launch
+    title: Untrusted URI parsed into Intent and launched
+    evaluator: component_code
+    component_types: [activity, service, receiver]
+    require_exported: true
+    all_of:
+      - 'Intent\.parseUri\s*\('
+      - 'getIntent\s*\(|getData\s*\(|getStringExtra\s*\(|getQueryParameter\s*\('
+      - 'startActivity\s*\(|startService\s*\(|sendBroadcast\s*\('
+    not_any_of:
+      - 'setClass\s*\(|setComponent\s*\(|setPackage\s*\('
+    window_lines: 45
+    severity: high
+    confidence: medium
+    cwe: [CWE-926, CWE-20]
+    owasp: ['OWASP Mobile M1']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/reference/android/content/Intent#parseUri(java.lang.String,int)'
+    remediation: 'Do not launch intents parsed directly from external input. Rebuild an explicit allowlisted intent and drop attacker-controlled component, package and flag fields.'
+
+  - id: android.arbitrary_content_provider_access
+    title: Access to arbitrary content providers from untrusted URI
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'content://|ContentResolver\.openInputStream\s*\(|openFileDescriptor\s*\(|grantUriPermissions'
+      - 'getIntent\s*\(|getData\s*\(|getParcelableExtra\s*\(|ACTION_PICK|ACTION_GET_CONTENT|ACTION_VIEW'
+    window_lines: 35
+    severity: high
+    confidence: medium
+    cwe: [CWE-939, CWE-20]
+    owasp: ['OWASP Mobile M1', 'OWASP Mobile M2']
+    masvs: [MASVS-PLATFORM, MASVS-STORAGE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/guide/topics/providers/content-provider-basics'
+    remediation: 'Validate authorities, schemes and MIME types before dereferencing attacker-controlled content URIs. Prefer explicit providers and allowlists.'
+
+  - id: android.unsafe_deserialization_external_input
+    title: Unsafe deserialization from external input
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'ObjectInputStream\s*\(|readObject\s*\(|readUTF\s*\('
+      - 'getIntent\s*\(|getData\s*\(|getStringExtra\s*\(|getSerializableExtra\s*\(|getParcelableExtra\s*\(|ContentResolver\.openInputStream\s*\('
+    not_any_of:
+      - 'ObjectInputFilter|resolveClass\s*\(|allowedClasses|allowlist|whitelist'
+    window_lines: 45
+    severity: high
+    confidence: medium
+    cwe: [CWE-502]
+    owasp: ['OWASP Mobile M8']
+    masvs: [MASVS-CODE, MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://owasp.org/www-community/vulnerabilities/Deserialization_of_untrusted_data'
+    remediation: 'Do not deserialize objects from external app input. Prefer typed parsers for JSON/protobuf and enforce a strict class allowlist if deserialization cannot be avoided.'
+
+  - id: android.webview_xss_untrusted_url
+    title: WebView loads untrusted input
+    evaluator: component_code
+    component_types: [activity]
+    require_exported: true
+    all_of:
+      - 'loadUrl\s*\(|loadDataWithBaseURL\s*\('
+      - 'getIntent\s*\(|getData\s*\(|getStringExtra\s*\(|getQueryParameter\s*\('
+    window_lines: 35
+    severity: high
+    confidence: medium
+    cwe: [CWE-79]
+    owasp: ['OWASP Mobile M7']
+    masvs: [MASVS-PLATFORM, MASVS-CODE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/privacy-and-security/risks/cross-app-scripting'
+    remediation: 'Do not pass external URLs or HTML directly into WebView. Enforce allowlists and avoid loading attacker-controlled content in privileged WebViews.'
+
+  - id: android.webview_javascript_bridge_exposed
+    title: WebView JavaScript bridge exposed
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'addJavascriptInterface\s*\('
+    any_of:
+      - 'setJavaScriptEnabled\s*\(\s*true\s*\)'
+      - '@JavascriptInterface'
+    window_lines: 50
+    severity: high
+    confidence: medium
+    cwe: [CWE-749, CWE-94]
+    owasp: ['OWASP Mobile M7']
+    masvs: [MASVS-PLATFORM, MASVS-CODE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/privacy-and-security/risks/insecure-webview-native-bridges'
+    remediation: 'Avoid exposing native objects to WebView JavaScript. If a bridge is required, load only trusted origins, keep JavaScript disabled by default and expose the minimum annotated API surface.'
+
+  - id: android.webview_risky_settings_combo
+    title: WebView JavaScript combined with local file or content access
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'setJavaScriptEnabled\s*\(\s*true\s*\)'
+    any_of:
+      - 'setAllowFileAccess\s*\(\s*true\s*\)'
+      - 'setAllowContentAccess\s*\(\s*true\s*\)'
+      - 'setAllowFileAccessFromFileURLs\s*\(\s*true\s*\)'
+      - 'setAllowUniversalAccessFromFileURLs\s*\(\s*true\s*\)'
+    window_lines: 40
+    severity: high
+    confidence: medium
+    cwe: [CWE-749, CWE-200]
+    owasp: ['OWASP Mobile M7']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://mas.owasp.org/MASTG/best-practices/MASTG-BEST-0012/'
+    remediation: 'Do not combine JavaScript with local file/content access in WebView unless the content source is fully trusted and isolated. Disable unnecessary WebView capabilities.'
+
+  - id: android.webview_javascript_enabled
+    title: WebView JavaScript enabled
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'setJavaScriptEnabled\s*\(\s*true\s*\)'
+    severity: low
+    confidence: low
+    cwe: [CWE-749]
+    owasp: ['OWASP Mobile M7']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/reference/android/webkit/WebSettings#setJavaScriptEnabled(boolean)'
+    remediation: 'Disable JavaScript unless it is strictly required. If required, pair it with strict origin validation and safe WebView settings.'
+
+  - id: android.webview_file_access_enabled
+    title: WebView file access enabled
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'setAllowFileAccess\s*\(\s*true\s*\)'
+    severity: medium
+    confidence: low
+    cwe: [CWE-200]
+    owasp: ['OWASP Mobile M7']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - 'https://developer.android.com/reference/android/webkit/WebSettings#setAllowFileAccess(boolean)'
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Disable file access in WebView unless explicitly required. Prefer loading only bundled assets or trusted content.'
+
+  - id: android.webview_file_access_from_file_urls
+    title: WebView file access from file URLs enabled
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'setAllowFileAccessFromFileURLs\s*\(\s*true\s*\)'
+    severity: medium
+    confidence: low
+    cwe: [CWE-200]
+    owasp: ['OWASP Mobile M7']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - 'https://developer.android.com/reference/android/webkit/WebSettings#setAllowFileAccessFromFileURLs(boolean)'
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Keep file access from file URLs disabled. If legacy compatibility is required, isolate the WebView and remove attacker-controlled navigation sources.'
+
+  - id: android.webview_universal_access_from_file_urls
+    title: WebView universal access from file URLs enabled
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'setAllowUniversalAccessFromFileURLs\s*\(\s*true\s*\)'
+    severity: high
+    confidence: medium
+    cwe: [CWE-200]
+    owasp: ['OWASP Mobile M7']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - 'https://developer.android.com/reference/android/webkit/WebSettings#setAllowUniversalAccessFromFileURLs(boolean)'
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Do not enable universal access from file URLs. This setting significantly expands WebView attack surface and should remain disabled.'
+
+  - id: android.webview_content_access_enabled
+    title: WebView content access enabled
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'setAllowContentAccess\s*\(\s*true\s*\)'
+    severity: medium
+    confidence: low
+    cwe: [CWE-200]
+    owasp: ['OWASP Mobile M7']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - 'https://developer.android.com/reference/android/webkit/WebSettings#setAllowContentAccess(boolean)'
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Disable content access in WebView unless the application has a documented and trusted need for content URIs.'
+
+  - id: android.webview_weak_host_validation
+    title: Weak host validation in WebView or URL handling
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'endsWith\s*\(|contains\s*\(|startsWith\s*\('
+      - 'Uri\.parse\s*\(|getHost\s*\(|loadUrl\s*\('
+    window_lines: 20
+    severity: high
+    confidence: medium
+    cwe: [CWE-20, CWE-601]
+    owasp: ['OWASP Mobile M7']
+    masvs: [MASVS-CODE, MASVS-PLATFORM]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Validate hosts using exact matches or a strict canonical allowlist. Do not rely on `contains`, `startsWith` or `endsWith` for trust decisions.'
+
+  - id: android.insecure_fileprovider_paths
+    title: Insecure FileProvider root-path exposure
+    evaluator: same_file
+    targets: [res_xml]
+    all_of:
+      - '<root-path'
+      - 'path\s*=\s*"/"'
+    severity: medium
+    confidence: high
+    cwe: [CWE-73]
+    owasp: ['OWASP Mobile M2']
+    masvs: [MASVS-STORAGE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/reference/androidx/core/content/FileProvider'
+    remediation: 'Do not expose `<root-path path=\"/\">` in FileProvider paths. Export only narrowly scoped subdirectories that are required by the app.'
+
+  - id: android.provider_grant_uri_permissions_broad
+    title: Exported provider grants URI permissions without signature-level guard
+    evaluator: component_exposure
+    component_types: [provider]
+    require_exported: true
+    require_grant_uri_permissions: true
+    require_missing_permission: true
+    severity: medium
+    confidence: medium
+    cwe: [CWE-926, CWE-266]
+    owasp: ['OWASP Mobile M1', 'OWASP Mobile M2']
+    masvs: [MASVS-PLATFORM, MASVS-STORAGE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/guide/topics/manifest/provider-element'
+    remediation: 'Avoid broad URI permission grants on exported providers. If grants are needed, protect the provider with a signature-level permission and tightly scoped path permissions.'
+
+  - id: android.dynamic_backend_override
+    title: Dynamic backend override from untrusted input
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - '@Url|baseUrl|setLoginUrl\s*\(|save[A-Za-z0-9_]*Url\s*\(|SharedPreferences'
+      - 'getIntent\s*\(|getData\s*\(|getStringExtra\s*\(|getQueryParameter\s*\(|SharedPreferences\s*\.\s*getString'
+    window_lines: 40
+    severity: high
+    confidence: medium
+    cwe: [CWE-346, CWE-918]
+    owasp: ['OWASP Mobile M5']
+    masvs: [MASVS-NETWORK, MASVS-CODE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Do not allow runtime override of backend base URLs from untrusted input. Pin allowed backends to a fixed allowlist or signed remote configuration.'
+
+  - id: android.fake_http_request
+    title: HTTP request construction from attacker-controlled input
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - '@Url|Request\.Builder|newCall\s*\(|\.url\s*\('
+      - 'getIntent\s*\(|getData\s*\(|getStringExtra\s*\(|getQueryParameter\s*\(|readObject\s*\('
+    window_lines: 40
+    severity: medium
+    confidence: medium
+    cwe: [CWE-918, CWE-20]
+    owasp: ['OWASP Mobile M5']
+    masvs: [MASVS-NETWORK, MASVS-CODE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Build HTTP requests from validated parameters only. Do not let external inputs control the full request URL or security-sensitive headers.'
+
+  - id: android.insecure_http
+    title: Insecure HTTP protocol usage
+    evaluator: same_file
+    targets: [java_text, smali_text, res_xml, manifest_xml]
+    all_of:
+      - 'http://(?!schemas\.android\.com/|www\.w3\.org/|apache\.org/|xmlpull\.org/|cordova\.apache\.org/ns/1\.0)[^\s"''<>]+'
+    severity: medium
+    confidence: medium
+    cwe: [CWE-319]
+    owasp: ['OWASP Mobile M3']
+    masvs: [MASVS-NETWORK]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/privacy-and-security/risks/cleartext-communications'
+    remediation: 'Use HTTPS for all network traffic and keep cleartext traffic disabled unless a narrowly scoped exception is required.'
+
+  - id: android.insecure_host_check
+    title: Bypassable host or TLS validation
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'HostnameVerifier|X509TrustManager|checkServerTrusted\s*\('
+      - 'return\s+true|endsWith\s*\(|contains\s*\('
+    window_lines: 40
+    severity: high
+    confidence: medium
+    cwe: [CWE-295]
+    owasp: ['OWASP Mobile M3']
+    masvs: [MASVS-NETWORK]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Do not implement permissive trust managers or loose host checks. Use the platform TLS stack, exact hostname validation and certificate pinning only when properly designed.'
+
+  - id: android.insecure_logging
+    title: Sensitive information written to logs
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'Log\.(d|i|e|w|v)\s*\(|logcat -d|Runtime\.getRuntime\s*\(\)\.exec\s*\('
+      - 'token|password|secret|session|cookie|bearer|authorization|api[_-]?key'
+    window_lines: 15
+    ignore_case: true
+    severity: high
+    confidence: medium
+    cwe: [CWE-532]
+    owasp: ['OWASP Mobile M2']
+    masvs: [MASVS-STORAGE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Do not log secrets, tokens or authentication material. Remove verbose logging from production builds and redact sensitive values before logging.'
+
+  - id: android.sdcard_sensitive_storage
+    title: Sensitive data stored on shared external storage
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - '/sdcard|Environment\.getExternalStorageDirectory\s*\(|getExternalCacheDir\s*\(|getExternalFilesDir\s*\('
+      - '\b(token|password|secret|session|cookie|config)\b|sqlite|\.db\b|\.apk\b'
+    window_lines: 25
+    ignore_case: true
+    severity: high
+    confidence: medium
+    cwe: [CWE-312, CWE-922]
+    owasp: ['OWASP Mobile M2']
+    masvs: [MASVS-STORAGE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/privacy-and-security/risks/sensitive-data-external-storage'
+    remediation: 'Keep sensitive data in app-private storage. Do not place secrets, logs, databases or executable files on shared external storage.'
+
+  - id: android.password_storage_device
+    title: Password or token stored on device
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'SharedPreferences'
+      - 'putString\s*\(\s*"(password|token|secret|auth|session)"'
+    ignore_case: true
+    window_lines: 15
+    severity: medium
+    confidence: medium
+    cwe: [CWE-312, CWE-256]
+    owasp: ['OWASP Mobile M2']
+    masvs: [MASVS-STORAGE]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Avoid storing passwords or long-lived tokens in SharedPreferences. Prefer Android Keystore-backed encryption and minimize credential persistence.'
+
+  - id: android.hardcoded_password_or_token
+    title: Hardcoded password, token or embedded credential
+    evaluator: same_file
+    targets: [java_text, smali_text, res_xml, manifest_xml]
+    all_of:
+      - 'https?://[^\s:@]+:[^\s@]+@|Bearer\s+[A-Za-z0-9._-]+|(api[_-]?key|secret|token|password)\s*[:=]'
+    ignore_case: true
+    severity: high
+    confidence: medium
+    cwe: [CWE-798]
+    owasp: ['OWASP Mobile M5']
+    masvs: [MASVS-AUTH, MASVS-CRYPTO]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Remove hardcoded credentials from the app. Provision secrets at runtime from a protected backend and rotate any exposed credentials.'
+
+  - id: android.hardcoded_crypto_key
+    title: Hardcoded cryptographic material
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'SecretKeySpec\s*\(|IvParameterSpec\s*\('
+    any_of:
+      - 'SecretKeySpec\s*\(\s*"[^"]{8,}"\.getBytes|IvParameterSpec\s*\(\s*"[^"]{8,}"\.getBytes'
+      - '\b(?:KEY|SECRET|IV)[A-Z0-9_]*\b\s*=\s*"[^"\n]{8,}"'
+      - 'const-string\s+[vp]\d+,\s*"[^"\n]{8,}"'
+    window_lines: 40
+    severity: high
+    confidence: high
+    cwe: [CWE-321]
+    owasp: ['OWASP Mobile M5']
+    masvs: [MASVS-CRYPTO]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+      - 'https://developer.android.com/privacy-and-security/keystore'
+    remediation: 'Do not embed cryptographic keys or IVs in application code. Generate keys in Android Keystore and derive IVs securely at runtime.'
+
+  - id: android.weak_hash_algorithm
+    title: Weak hash algorithm usage
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'MessageDigest\.getInstance\s*\(\s*"MD5"|MessageDigest\.getInstance\s*\(\s*"SHA1"'
+    severity: low
+    confidence: high
+    cwe: [CWE-328]
+    owasp: ['OWASP Mobile M5']
+    masvs: [MASVS-CRYPTO]
+    references:
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Replace MD5 and SHA-1 with modern algorithms such as SHA-256 or stronger constructions appropriate for the use case.'
+
+  - id: android.allow_backup_enabled
+    title: Application backup is allowed
+    evaluator: manifest
+    all_of:
+      - 'android:allowBackup\s*=\s*"true"'
+    severity: low
+    confidence: high
+    cwe: [CWE-1032]
+    owasp: ['OWASP Mobile M2']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - 'https://developer.android.com/guide/topics/manifest/application-element'
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Disable backups unless a documented business requirement exists. If backups are required, exclude sensitive data explicitly.'
+
+  - id: android.allow_backup_without_exclusions
+    title: Backup enabled without explicit exclusion policy
+    evaluator: manifest
+    all_of:
+      - 'android:allowBackup\s*=\s*"true"'
+    not_any_of:
+      - 'android:fullBackupContent\s*=\s*"@xml/[^"]+"'
+      - 'android:dataExtractionRules\s*=\s*"@xml/[^"]+"'
+    severity: medium
+    confidence: medium
+    cwe: [CWE-200, CWE-312]
+    owasp: ['OWASP Mobile M2']
+    masvs: [MASVS-STORAGE, MASVS-PLATFORM]
+    references:
+      - 'https://mas.owasp.org/MASTG/best-practices/MASTG-BEST-0004/'
+      - 'https://developer.android.com/guide/topics/data/autobackup'
+    remediation: 'Si los backups son necesarios, define `fullBackupContent` o `dataExtractionRules` para excluir datos sensibles y documenta el alcance permitido.'
+
+  - id: android.debuggable_enabled
+    title: Application is debuggable
+    evaluator: manifest
+    all_of:
+      - 'android:debuggable\s*=\s*"true"'
+    severity: high
+    confidence: high
+    cwe: [CWE-489]
+    owasp: ['OWASP Mobile M7']
+    masvs: [MASVS-RESILIENCE]
+    references:
+      - 'https://mas.owasp.org/MASTG/tests/android/MASVS-RESILIENCE/MASTG-TEST-0226/'
+      - 'https://developer.android.com/privacy-and-security/risks/android-debuggable'
+    remediation: 'Asegura que `android:debuggable` esté deshabilitado en builds de producción y separa claramente variantes de desarrollo y release.'
+
+  - id: android.cleartext_traffic_enabled
+    title: Cleartext traffic explicitly enabled
+    evaluator: manifest
+    all_of:
+      - 'android:usesCleartextTraffic\s*=\s*"true"'
+    severity: medium
+    confidence: high
+    cwe: [CWE-319]
+    owasp: ['OWASP Mobile M3']
+    masvs: [MASVS-NETWORK]
+    references:
+      - 'https://developer.android.com/privacy-and-security/risks/cleartext-communications'
+    remediation: 'Deshabilita cleartext en producción y limita cualquier excepción a dominios concretos mediante `network_security_config`.'
+
+  - id: android.network_security_config_cleartext_permitted
+    title: Network security config permits cleartext traffic
+    evaluator: same_file
+    targets: [res_xml]
+    all_of:
+      - 'network-security-config|domain-config|base-config'
+      - 'cleartextTrafficPermitted\s*=\s*"true"'
+    severity: medium
+    confidence: high
+    cwe: [CWE-319]
+    owasp: ['OWASP Mobile M3']
+    masvs: [MASVS-NETWORK]
+    references:
+      - 'https://developer.android.com/privacy-and-security/risks/cleartext-communications'
+      - 'https://developer.android.com/privacy-and-security/security-config'
+    remediation: 'Do not permit cleartext traffic in `network_security_config` for production domains. Prefer HTTPS and scope any exception to non-sensitive development hosts only.'
+
+  - id: android.network_security_config_user_ca
+    title: Network security config trusts user-added CAs
+    evaluator: same_file
+    targets: [res_xml]
+    all_of:
+      - 'network-security-config|trust-anchors|certificates'
+      - 'src\s*=\s*"user"'
+    severity: high
+    confidence: medium
+    cwe: [CWE-295]
+    owasp: ['OWASP Mobile M3']
+    masvs: [MASVS-NETWORK]
+    references:
+      - 'https://mas.owasp.org/MASTG/tests/android/MASVS-NETWORK/MASTG-TEST-0286/'
+      - 'https://developer.android.com/privacy-and-security/security-config'
+    remediation: 'Evita confiar en certificados CA instalados por el usuario salvo un caso de negocio muy específico y debidamente controlado.'
+
+  - id: android.webview_debugging_enabled
+    title: WebView debugging enabled in code
+    evaluator: same_file
+    targets: [java_text, smali_text]
+    all_of:
+      - 'setWebContentsDebuggingEnabled\s*\(\s*true\s*\)|Landroid/webkit/WebView;->setWebContentsDebuggingEnabled\(Z\)V'
+    not_any_of:
+      - 'FLAG_DEBUGGABLE'
+      - 'ApplicationInfo\.FLAG_DEBUGGABLE'
+      - 'BuildConfig\.DEBUG'
+    window_lines: 25
+    severity: medium
+    confidence: medium
+    cwe: [CWE-489]
+    owasp: ['OWASP Mobile M7']
+    masvs: [MASVS-RESILIENCE, MASVS-PLATFORM]
+    references:
+      - 'https://mas.owasp.org/MASTG/best-practices/MASTG-BEST-0008/'
+      - 'https://developer.android.com/reference/android/webkit/WebView#setWebContentsDebuggingEnabled(boolean)'
+    remediation: 'Activa WebView debugging solo en entornos de desarrollo claramente acotados y protégelo con una guardia explícita de build/debug.'
+
+  - id: android.exported_provider_low
+    title: Exported content provider
+    evaluator: component_exposure
+    component_types: [provider]
+    require_exported: true
+    require_missing_permission: true
+    severity: low
+    confidence: low
+    cwe: [CWE-926]
+    owasp: ['OWASP Mobile M1']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - 'https://developer.android.com/guide/topics/manifest/provider-element'
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Do not export providers unless strictly necessary. Protect exported providers with signature-level permissions and narrow path access.'
+
+  - id: android.exported_activity_low
+    title: Exported activity
+    evaluator: component_exposure
+    component_types: [activity]
+    require_exported: true
+    require_missing_permission: true
+    severity: low
+    confidence: low
+    cwe: [CWE-926]
+    owasp: ['OWASP Mobile M1']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - 'https://developer.android.com/privacy-and-security/risks/android-exported'
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Avoid exporting activities that are intended only for internal use. If export is required, validate caller identity and inputs.'
+
+  - id: android.exported_service_low
+    title: Exported service
+    evaluator: component_exposure
+    component_types: [service]
+    require_exported: true
+    require_missing_permission: true
+    severity: low
+    confidence: low
+    cwe: [CWE-926]
+    owasp: ['OWASP Mobile M1']
+    masvs: [MASVS-PLATFORM]
+    references:
+      - 'https://developer.android.com/privacy-and-security/risks/android-exported'
+      - '.agents/skills/analyze-apk-static/references/oversecured-android-vulnerability-kb.md'
+    remediation: 'Avoid exporting services by default. If a service must be exported, protect it with a signature-level permission and strict input validation.'

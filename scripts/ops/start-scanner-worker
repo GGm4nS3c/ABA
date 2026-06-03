@@ -1,0 +1,10 @@
+#!/usr/bin/env zsh
+set -eu
+
+script_path="${(%):-%x}"
+script_dir="${script_path:A:h}"
+repo_root="${SCANNER_REPO_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
+source "$repo_root/scripts/ops/load-scanner-env"
+
+cd "$SCANNER_REPO_ROOT"
+exec "$SCANNER_REPO_ROOT/mcp-server/.venv/bin/celery" -A scanner_worker.tasks:celery_app worker --loglevel=info --concurrency=1

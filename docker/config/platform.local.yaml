@@ -1,0 +1,295 @@
+database_url: postgresql+psycopg://scanner:scanner@postgres:5432/scanner
+redis_url: redis://redis:6379/0
+
+storage:
+  backend: filesystem
+  local_root: /data/results/_platform
+  s3:
+    bucket: scanner-artifacts
+    endpoint_url: http://minio:9000
+    region: us-east-1
+    access_key_id: minioadmin
+    secret_access_key: minioadmin
+    secure: false
+
+api:
+  host: 0.0.0.0
+  port: 8001
+  cors_origins:
+    - http://localhost:3000
+    - http://127.0.0.1:3000
+
+codex:
+  command: codex
+  repo_root: /app
+
+worker:
+  workspace_root: /tmp/scanner-platform
+  event_poll_seconds: 1
+
+tool_logs:
+  enabled: true
+  safe_stdout_lines: 240
+  noisy_stdout_lines: 60
+  max_line_chars: 900
+  redact_sensitive: true
+
+materialization:
+  max_depth: 2
+  max_file_size: 33554432
+  max_total_bytes: 268435456
+  enabled_container_types:
+    - zip
+    - tar
+    - msi
+    - cab
+
+intelligence:
+  enabled: false
+  execution_policy: conditional
+  validation_mode: semantic_offline
+  observable_cleaning:
+    enabled: true
+    apply_to_buckets:
+      - domains
+      - urls
+      - endpoints
+    ignore_exact_domains:
+      - angular.dev
+      - android.com
+      - android.googlesource.com
+      - appassets.androidplatform.net
+      - callstack.github.io
+      - capacitorjs.com
+      - chat.stenciljs.com
+      - cloud.google.com
+      - crbug.com
+      - dashif.org
+      - devstreaming-cdn.apple.com
+      - developer.android.com
+      - developer.microsoft.com
+      - developer.mozilla.org
+      - developers.google.com
+      - docs.partner.android.com
+      - docs.expo.dev
+      - docs.python.org
+      - docs.rs
+      - dummy.test
+      - docs.swmansion.com
+      - en.wikipedia.org
+      - example.com
+      - exoplayer.dev
+      - firebase.google.com
+      - fontawesome.com
+      - fontawesome.io
+      - fontello.com
+      - fontforge.sf.net
+      - foo.bar.com
+      - git.gavinhoward.com
+      - git.kernel.org
+      - github.com
+      - google.golang.org
+      - html5demos.com
+      - infocenter.arm.com
+      - ionic.io
+      - issues.apache.org
+      - index.crates.io
+      - jsperf.com
+      - kotlin.io
+      - landley.net
+      - launchpad.net
+      - libusb.info
+      - maven.apache.org
+      - mozilla.org
+      - mycomp.test.com
+      - npms.io
+      - no.url.provided.local
+      - ns.adobe.com
+      - ns.apple.com
+      - ns.google.com
+      - opensource.org
+      - openssl.org
+      - ocsp.digicert.com
+      - perfetto.dev
+      - proxy.example.com
+      - profficialsite.origin.mediaservices.windows.net
+      - purl.org
+      - purl.oclc.org
+      - publicsuffix.org
+      - pubs.opengroup.org
+      - react.dev
+      - reactnative.dev
+      - reactnavigation.org
+      - reports.exodus-privacy.eu.org
+      - scripts.sil.org
+      - semver.org
+      - source.android.com
+      - sourceforge.net
+      - stackoverflow.com
+      - standards.iso.org
+      - stenciljs.com
+      - streams.videolan.org
+      - test.playready.microsoft.com
+      - time.android.com
+      - type.googleapis.com
+      - www.aiim.org
+      - www.android.com
+      - www.apache.org
+      - www.ascendercorp.com
+      - www.ascc.net
+      - www.bouncycastle.org
+      - www.domain.dom
+      - www.digicert.com
+      - www.example.com
+      - www.fontisto.com
+      - www.gnu.org
+      - www.iana.org
+      - www.ibm.com
+      - www.iec.ch
+      - www.ietf.org
+      - www.joda.org
+      - www.kenangundogan.com
+      - www.memtest86.com
+      - www.oasis-open.org
+      - www.openssl.org
+      - www.openwrt.org
+      - www.staff.science.uu.nl
+      - www.srgb.com
+      - www.tensorflow.org
+      - www.videolan.org
+      - www.w3.org
+      - xmlpull.org
+      - yaml.org
+      - www.zte.com.cn
+      - youtrack.jetbrains.com
+    ignore_domain_patterns:
+      - '^androidx\.'
+      - '(^|\.)pool\.ntp\.org$'
+      - '^android\.(hardware|intent|media|net|permission|software|support)\.'
+      - '^android\.support\.'
+      - '^cap\.plugins\.app$'
+      - '^com\.capacitorjs\.'
+      - '^com\.android\.'
+      - '^com\.example\.app$'
+      - '^com\.droidlogic\.'
+      - '^com\.google\.android\.'
+      - '^com\.google\.common\.'
+      - '^debug\.'
+      - '^dvb\d+\.ca$'
+      - '^[a-z0-9_-]+\.hardware\..*\.info$'
+      - '^console\.info$'
+      - '^io\.sentry\.'
+      - '^nav\.app$'
+      - '^org\.bouncycastle\.'
+      - '^okhttp3\.internal\.'
+      - '^config\.(ca|de|es|fr|it|nl|ru|uk)$'
+      - '^cosname\.(app|ca|ch|co|info|it)$'
+      - '^locale\.(uk|us)$'
+      - '^this\.(app|ca|ch|cl|co|fr|info|it|mx)$'
+      - '^r\.(integer\.app|layout\.dev)$'
+      - '^textappearance\.(compat|material)\.notification\.info$'
+      - '^this\.io$'
+      - '^v\.extras\.info$'
+      - '^win\.console\.info$'
+      - '^dispatchers(kt)?\.io$'
+      - '^(ascii|charencoding|charsets|grpcutil|internalmetadata)\.us$'
+      - '^(coroutineowner|coroutineownerowner|finalizablereferencequeue\.logger|signerinformation|fontmatchpoll|channellogger\.channelloglevel)\.info$'
+      - '^(constraintwidget|recoveranimation|recoveranimationfindanimation)\.mx$'
+      - '^generaltimestamp\.ca$'
+      - '^gost3410validationparameters\.cl$'
+      - '^java\.vm\.info$'
+      - '^llvm\.'
+      - '^media\.audio\.'
+      - '^persist\.vendor\.'
+      - '^ro\.vendor\.'
+      - '^vendor\.'
+      - '^level\.info$'
+      - '^command\.com$'
+      - '^tv\.tv$'
+      - '^(?:object\.defineproperty|console\.error|edge\.height|bff\.clientid|cloud\.issuerjson|temp\.sqlite|printer\.default)$'
+      - '^(?:version|user32|kernel32|advapi32|shlwapi|winspool|shell32|ole32|ntdll|ws2_32)\.dll$'
+      - '^(?:mod|lib|client|server|connection|headers|settings|state|read|write|recv|send|stream|streams|windows|worker|plugin|http|path|map|list|string|pattern|bytes|buf|error|entry|queue|local|index|parser|decoder|context|store|watch|waker|ready|oneshot|lazy|core|sync|time|slice|ser|zero|mut|value|node|search|pool|handle|inner|current|rejection|prioritize)\.rs$'
+      - '^com\.google\.android\.(tv|wearable\.app)$'
+      - '^com\.google\.android\.material\.r\.integer\.app$'
+      - '^io\.invertase\.firebase\.app$'
+    ignore_value_patterns:
+      - '^[A-Za-z0-9]*L(?:android|androidx|com|org|java|javax|dalvik)/'
+      - '^/?(?:res|apex|hardware|external|out|system|vendor|product|framework|lib|etc|proc|sys|dev)/'
+      - '^https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::|/|$)'
+      - '^https?://(?:10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+)(?::|/|$)'
+      - '^https?://%[a-z]$'
+      - '^https?://b/\d+'
+      - '^01/1970$'
+      - '^literal/length$'
+      - '^guide/topics/text/autofill-services$'
+      - '^/source\.android\.com/'
+      - '^/?storage\.googleapis\.com/(?:downloads\.webmproject\.org/|exoplayer-test-media(?:[-/]|$)|wvmedia/)'
+      - '^https?://storage\.googleapis\.com/(?:downloads\.webmproject\.org/|exoplayer-test-media(?:[-/]|$)|wvmedia/)'
+      - '(?i)(?:^https?://|^/)?(?:downloads\.webmproject\.org|vod\.leasewebcdn\.com|ipv4\.bouygues\.testdebit\.info)(?:/|$)'
+      - '(?i)(?:^https?://|^/)?(?:[^/\s]+\.)?storage\.googleapis\.com/(?:downloads\.webmproject\.org/|exoplayer-test-media(?:[-/]|$)|shaka-demo-assets/|wvmedia/)'
+      - '(?i)(?:^https?://|^/)?pubads\.g\.doubleclick\.net/.*external/(?:ad_rule|single_ad)_samples'
+      - '(?i)^https?://(?:docs\.rs|pubs\.opengroup\.org|purl\.oclc\.org|relaxng\.org|www\.ascc\.net|www\.gnu\.org|www\.oasis-open\.org|www\.tensorflow\.org)(?:/|$)'
+      - '(?i)^https?://(?:developer\.microsoft\.com/.*/microsoft-edge/webview2|github\.com/(?:clap-rs|tauri-apps)/|www\.w3\.org/|www\.digicert\.com/|ocsp\.digicert\.com/|crl\.[^/]*digicert\.com/)'
+      - '(?i)^https?://(?:dummy\.test|no\.url\.provided\.local|style=|www\.?$)(?:/|$)'
+      - '(?i)(?:^|[\\/])\.cargo[\\/]registry[\\/]src[\\/]index\.crates\.io'
+      - '(?i)(?:^|[\\/])rustc[\\/][0-9a-f]{20,}[\\/]library[\\/]'
+      - '(?i)(?:wixui|arphelplink|arpurlupdateinfo)'
+      - '(?i)microsoftedgewebview2runtimeinstaller\.exe'
+
+firmware:
+  embedded_apk_review:
+    platform_base_packages:
+      - com.dolby.android.audio.service
+      - com.droidlogic
+      - com.droidlogic.mictoggle
+      - com.droidlogic.tv.settings
+    platform_base_prefixes: []
+    resource_overlay_path_markers:
+      - /overlay/
+    resource_overlay_package_markers:
+      - .overlay
+      - .resoverlay
+      - _rro
+      - -rro
+    demo_package_markers:
+      - .demo
+      - sample
+
+tools:
+  status_mode: worker_declared
+  paths:
+    aapt: /usr/bin/aapt
+    apkleaks: /opt/scanner/tools/bin/apkleaks
+    apktool: /opt/scanner/tools/bin/apktool
+    apkanalyzer: /opt/scanner/tools/bin/apkanalyzer
+    binwalk: /opt/scanner/tools/bin/binwalk
+    capa: /opt/scanner/tools/bin/capa
+    cpio: /usr/bin/cpio
+    debugfs: /usr/sbin/debugfs
+    file: /usr/bin/file
+    floss: /opt/scanner/tools/bin/floss
+    fsck.erofs: /opt/scanner/tools/bin/fsck.erofs
+    gitleaks: /opt/scanner/tools/bin/gitleaks
+    grype: /opt/scanner/tools/bin/grype
+    jadx: /opt/scanner/tools/bin/jadx
+    lz4: /opt/scanner/tools/bin/lz4
+    objdump: /usr/bin/objdump
+    openssl: /usr/bin/openssl
+    payload-dumper-go: /opt/scanner/tools/bin/payload-dumper-go
+    rabin2: /opt/scanner/tools/bin/rabin2
+    readelf: /usr/bin/readelf
+    simg2img: /opt/scanner/tools/bin/simg2img
+    strings: /usr/bin/strings
+    syft: /opt/scanner/tools/bin/syft
+    trufflehog: /opt/scanner/tools/bin/trufflehog
+    unblob: /opt/scanner/tools/bin/unblob
+    unzip: /usr/bin/unzip
+    avbtool: /opt/scanner/tools/bin/avbtool
+    unpack_bootimg.py: /opt/scanner/tools/bin/unpack_bootimg.py
+  external:
+    mobsf:
+      enabled: false
+      lanes:
+        - apk
+      config_document: mobsf
+      description: MobSF no se levanta en el compose base; configurar una instancia externa y habilitar desde Settings si se requiere.

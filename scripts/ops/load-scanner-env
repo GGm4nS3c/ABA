@@ -1,0 +1,30 @@
+#!/usr/bin/env zsh
+
+script_path="${(%):-%x}"
+script_dir="${script_path:A:h}"
+default_repo_root="$(cd -- "$script_dir/../.." && pwd)"
+
+export SCANNER_REPO_ROOT="${SCANNER_REPO_ROOT:-$default_repo_root}"
+export SCANNER_RESULTS_ROOT="${SCANNER_RESULTS_ROOT:-$HOME/aba-scanner-data/results}"
+export SCANNER_CONFIG_DIR="${SCANNER_CONFIG_DIR:-$SCANNER_REPO_ROOT/config}"
+export SCANNER_TOOLS_DIR="${SCANNER_TOOLS_DIR:-$SCANNER_REPO_ROOT/tools/bin}"
+export SCANNER_PYTHON="${SCANNER_PYTHON:-$SCANNER_REPO_ROOT/mcp-server/.venv/bin/python}"
+export SCANNER_PLATFORM_DATABASE_URL="${SCANNER_PLATFORM_DATABASE_URL:-sqlite:///$SCANNER_RESULTS_ROOT/_platform/scanner-platform.db}"
+export SCANNER_PLATFORM_REDIS_URL="${SCANNER_PLATFORM_REDIS_URL:-redis://127.0.0.1:6379/0}"
+export SCANNER_PLATFORM_STORAGE_ROOT="${SCANNER_PLATFORM_STORAGE_ROOT:-$SCANNER_RESULTS_ROOT/_platform}"
+export PYTHONPATH="$SCANNER_REPO_ROOT/packages/scanner-core/src:$SCANNER_REPO_ROOT/apps/scanner-api/src:$SCANNER_REPO_ROOT/apps/scanner-worker/src:$SCANNER_REPO_ROOT/mcp-server/src"
+export WSL_DISTRO_NAME="${WSL_DISTRO_NAME:-}"
+export NEXT_PUBLIC_WSL_DISTRO_NAME="${NEXT_PUBLIC_WSL_DISTRO_NAME:-$WSL_DISTRO_NAME}"
+
+runtime_path="$(
+  "$SCANNER_PYTHON" - <<'PY'
+from scanner_core.settings import load_platform_config
+from scanner_core.tool_resolver import build_runtime_env
+
+print(build_runtime_env(load_platform_config()["config"])["PATH"])
+PY
+)"
+
+if [ -n "$runtime_path" ]; then
+  export PATH="$runtime_path"
+fi

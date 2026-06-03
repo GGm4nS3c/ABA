@@ -1,0 +1,50 @@
+results_root: ${SCANNER_RESULTS_ROOT}
+project_prefix: Project_
+
+result_type_dirs:
+  aab: AAB_Results
+  apk: APK_Results
+  bin: BIN_Results
+  dll: DLL_Results
+  elf: ELF_Results
+  exe: EXE_Results
+  firmware: Firmware_Results
+  img: IMG_Results
+  ipa: IPA_Results
+  msi: MSI_Results
+  so: SO_Results
+
+supported_extensions:
+  apk_smoke_test:
+    - .apk
+  apk_static_analysis:
+    - .apk
+  binary_smoke_test:
+    - .exe
+    - .dll
+    - .msi
+  elf_static_analysis:
+    - .axf
+    - .bin
+    - .elf
+    - .ko
+    - .out
+    - .so
+  firmware_smoke_test:
+    - .bin
+    - .fw
+    - .img
+    - .tar
+    - .tar.gz
+    - .tgz
+    - .zip
+  firmware_static_analysis:
+    - .bin
+    - .fw
+    - .img
+    - .tar
+    - .tar.gz
+    - .tgz
+    - .zip
+  mobsf_static_analysis:
+    - .apk

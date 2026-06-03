@@ -1,0 +1,11 @@
+#!/usr/bin/env zsh
+set -eu
+
+script_path="${(%):-%x}"
+script_dir="${script_path:A:h}"
+repo_root="${SCANNER_REPO_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
+source "$repo_root/scripts/ops/load-scanner-env"
+export NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:8001"
+
+cd "$SCANNER_REPO_ROOT/apps/scanner-web"
+exec /usr/bin/npm run dev -- --hostname 0.0.0.0 --port 3000

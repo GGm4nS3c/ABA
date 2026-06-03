@@ -1,0 +1,25 @@
+[project]
+name = "scanner-mcp"
+version = "0.1.0"
+description = "MCP server for automated scanner smoke tests"
+requires-python = ">=3.11"
+dependencies = [
+  "mcp[cli]<2",
+  "PyYAML>=6,<7",
+]
+
+[project.optional-dependencies]
+research = [
+  "androguard>=4,<5",
+  "pypdf>=5,<6",
+]
+
+[project.scripts]
+scanner-mcp = "scanner_mcp.server:main"
+
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,15 @@
+[Unit]
+Description=ABA Scanner Redis
+After=network-online.target
+Wants=network-online.target
+PartOf=aba-scanner.target
+
+[Service]
+Type=simple
+Environment=SCANNER_REPO_ROOT=%h/scanner-tooling
+ExecStart=%h/scanner-tooling/scripts/ops/start-scanner-redis
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=aba-scanner.target

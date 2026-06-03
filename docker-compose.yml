@@ -1,0 +1,128 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-scanner}
+      POSTGRES_USER: ${POSTGRES_USER:-scanner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-scanner}
+    ports:
+      - "5432:5432"
+    volumes:
+      - scanner_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-scanner} -d $${POSTGRES_DB:-scanner}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    volumes:
+      - scanner_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - scanner_minio:/data
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: api
+    environment:
+      SCANNER_REPO_ROOT: /app
+      SCANNER_RESULTS_ROOT: /data/results
+      SCANNER_CONFIG_DIR: /app/config
+      SCANNER_TOOLS_DIR: /opt/scanner/tools/bin
+      SCANNER_PLATFORM_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-scanner}:${POSTGRES_PASSWORD:-scanner}@postgres:5432/${POSTGRES_DB:-scanner}
+      SCANNER_PLATFORM_REDIS_URL: redis://redis:6379/0
+      SCANNER_PLATFORM_STORAGE_ROOT: /data/results/_platform
+    ports:
+      - "8001:8001"
+    volumes:
+      - ${SCANNER_DOCKER_RESULTS_HOST_ROOT:-${PWD}/docker-data/results}:/data/results
+      - ${SCANNER_DOCKER_CONFIG_HOST_ROOT:-${PWD}/docker-data/config}:/app/config
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8001/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: worker
+    environment:
+      SCANNER_REPO_ROOT: /app
+      SCANNER_RESULTS_ROOT: /data/results
+      SCANNER_CONFIG_DIR: /app/config
+      SCANNER_TOOLS_DIR: /opt/scanner/tools/bin
+      SCANNER_PLATFORM_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-scanner}:${POSTGRES_PASSWORD:-scanner}@postgres:5432/${POSTGRES_DB:-scanner}
+      SCANNER_PLATFORM_REDIS_URL: redis://redis:6379/0
+      SCANNER_PLATFORM_STORAGE_ROOT: /data/results/_platform
+    volumes:
+      - ${SCANNER_DOCKER_RESULTS_HOST_ROOT:-${PWD}/docker-data/results}:/data/results
+      - ${SCANNER_DOCKER_CONFIG_HOST_ROOT:-${PWD}/docker-data/config}:/app/config
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import scanner_worker.tasks'"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8001}
+        NEXT_PUBLIC_EDITOR_PATH_MAPPINGS: ${NEXT_PUBLIC_EDITOR_PATH_MAPPINGS:-/data/results=${SCANNER_DOCKER_RESULTS_HOST_ROOT:-${PWD}/docker-data/results}}
+        NEXT_PUBLIC_WSL_DISTRO_NAME: ${NEXT_PUBLIC_WSL_DISTRO_NAME:-}
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8001}
+      NEXT_PUBLIC_EDITOR_PATH_MAPPINGS: ${NEXT_PUBLIC_EDITOR_PATH_MAPPINGS:-/data/results=${SCANNER_DOCKER_RESULTS_HOST_ROOT:-${PWD}/docker-data/results}}
+      NEXT_PUBLIC_WSL_DISTRO_NAME: ${NEXT_PUBLIC_WSL_DISTRO_NAME:-}
+      INTERNAL_API_BASE_URL: http://api:8001
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+volumes:
+  scanner_postgres:
+  scanner_redis:
+  scanner_minio:

@@ -1,0 +1,32 @@
+title = "scanner-tooling gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "jwt"
+description = "JWT token"
+regex = '''\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b'''
+secretGroup = 0
+tags = ["auth", "jwt", "token"]
+
+[[rules]]
+id = "sentry-dsn"
+description = "Sentry DSN"
+regex = '''https?://[0-9a-fA-F]{8,}@[A-Za-z0-9.-]+/\d+'''
+secretGroup = 0
+tags = ["dsn", "sentry"]
+
+[[rules]]
+id = "authorization-bearer"
+description = "Bearer authorization header"
+regex = '''(?i)\bbearer\s+[A-Za-z0-9\-._~+/]+=*'''
+secretGroup = 0
+tags = ["auth", "bearer"]
+
+[[rules]]
+id = "authorization-basic"
+description = "Basic authorization header"
+regex = '''(?i)\bbasic\s+[A-Za-z0-9+/=]{16,}'''
+secretGroup = 0
+tags = ["auth", "basic"]

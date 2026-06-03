@@ -1,0 +1,7 @@
+[Unit]
+Description=ABA Scanner Platform
+Wants=aba-scanner-redis.service aba-scanner-api.service aba-scanner-worker.service aba-scanner-web.service
+After=aba-scanner-redis.service aba-scanner-api.service aba-scanner-worker.service aba-scanner-web.service
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,244 @@
+#!/bin/zsh
+set -eu
+
+SYSTEMCTL=/usr/bin/systemctl
+JOURNALCTL=/usr/bin/journalctl
+script_path="${(%):-%x}"
+script_dir="${script_path:A:h}"
+REPO_ROOT="${SCANNER_REPO_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
+WEB_ROOT="$REPO_ROOT/apps/scanner-web"
+VENV_BIN="${SCANNER_VENV_BIN:-$REPO_ROOT/mcp-server/.venv/bin}"
+
+action="${1:-status}"
+unit="${2:-aba-scanner.target}"
+
+typeset -A ROLE_PS_SUBSTRINGS=(
+  [api]="$VENV_BIN/uvicorn scanner_api.main:app --host 0.0.0.0 --port 8001"
+  [worker]="$VENV_BIN/celery -A scanner_worker.tasks:celery_app worker --loglevel=info --concurrency=1"
+  [web]="$WEB_ROOT/node_modules/.bin/next dev --hostname 0.0.0.0 --port 3000"
+  [redis]="redis-server"
+)
+
+typeset -A ROLE_PORTS=(
+  [api]=8001
+  [web]=3000
+  [redis]=6379
+)
+
+typeset -A ROLE_UNITS=(
+  [api]=aba-scanner-api.service
+  [worker]=aba-scanner-worker.service
+  [web]=aba-scanner-web.service
+  [redis]=aba-scanner-redis.service
+)
+
+usage() {
+  echo "Uso: aba-scannerctl {start|stop|restart|status|enable|disable|logs} [unit]" >&2
+}
+
+roles_for_unit() {
+  case "$1" in
+    aba-scanner.target) echo "redis api worker web" ;;
+    aba-scanner-redis.service) echo "redis" ;;
+    aba-scanner-api.service) echo "api" ;;
+    aba-scanner-worker.service) echo "worker" ;;
+    aba-scanner-web.service) echo "web" ;;
+    *) echo "" ;;
+  esac
+}
+
+listener_pids_for_port() {
+  local port="$1"
+  local output
+  output="$(ss -ltnpH "( sport = :${port} )" 2>/dev/null || true)"
+  if [[ -z "$output" ]]; then
+    return 0
+  fi
+  print -r -- "$output" | /usr/bin/grep -oE 'pid=[0-9]+' | /usr/bin/cut -d= -f2 | /usr/bin/sort -u
+}
+
+cmdline_for_pid() {
+  local pid="$1"
+  if [[ ! -r "/proc/${pid}/cmdline" ]]; then
+    return 0
+  fi
+  tr '\0' ' ' <"/proc/${pid}/cmdline" 2>/dev/null || true
+}
+
+cwd_for_pid() {
+  local pid="$1"
+  if [[ ! -e "/proc/${pid}/cwd" ]]; then
+    return 0
+  fi
+  readlink -f "/proc/${pid}/cwd" 2>/dev/null || true
+}
+
+cgroup_for_pid() {
+  local pid="$1"
+  if [[ ! -r "/proc/${pid}/cgroup" ]]; then
+    return 0
+  fi
+  cat "/proc/${pid}/cgroup" 2>/dev/null || true
+}
+
+matches_role() {
+  local role="$1"
+  local pid="$2"
+  local cmdline="$3"
+  local cwd="$4"
+
+  case "$role" in
+    api)
+      [[ "$cmdline" == *"scanner_api.main:app"* && "$cmdline" == *"${REPO_ROOT}"* ]]
+      ;;
+    worker)
+      [[ "$cmdline" == *"scanner_worker.tasks:celery_app worker"* && "$cmdline" == *"${REPO_ROOT}"* ]]
+      ;;
+    web)
+      [[ "$cmdline" == *"${WEB_ROOT}"* || "$cmdline" == *"next dev --hostname 0.0.0.0 --port 3000"* || "$cwd" == "${WEB_ROOT}"* ]]
+      ;;
+    redis)
+      [[ "$cmdline" == *"redis-server"* ]]
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+find_role_pids() {
+  local role="$1"
+  local -a pids=()
+  local pid cmdline cwd
+
+  while read -r pid cmdline; do
+    [[ -z "${pid:-}" ]] && continue
+    [[ "$pid" == "$$" || "$pid" == "$PPID" ]] && continue
+    cwd="$(cwd_for_pid "$pid")"
+    if matches_role "$role" "$pid" "$cmdline" "$cwd"; then
+      pids+=("$pid")
+    fi
+  done < <(ps -eo pid=,args=)
+
+  if [[ -n "${ROLE_PORTS[$role]:-}" ]]; then
+    while IFS= read -r pid; do
+      [[ -z "$pid" ]] && continue
+      [[ "$pid" == "$$" || "$pid" == "$PPID" ]] && continue
+      cmdline="$(cmdline_for_pid "$pid")"
+      cwd="$(cwd_for_pid "$pid")"
+      if matches_role "$role" "$pid" "$cmdline" "$cwd"; then
+        pids+=("$pid")
+      fi
+    done < <(listener_pids_for_port "${ROLE_PORTS[$role]}")
+  fi
+
+  if (( ${#pids[@]} == 0 )); then
+    return 0
+  fi
+
+  printf '%s\n' "${pids[@]}" | /usr/bin/sort -u
+}
+
+print_strays() {
+  local role
+  local found=0
+  for role in ${(s: :)$(roles_for_unit "$unit")}; do
+    local -a pids=()
+    pids=(${(f)"$(find_role_pids "$role")"})
+    if (( ${#pids[@]} == 0 )); then
+      continue
+    fi
+    for pid in "${pids[@]}"; do
+      if [[ -n "${ROLE_UNITS[$role]:-}" ]] && [[ "$(cgroup_for_pid "$pid")" == *"${ROLE_UNITS[$role]}"* ]]; then
+        continue
+      fi
+      if (( found == 0 )); then
+        echo >&2
+        echo "Procesos manuales detectados fuera de systemd:" >&2
+        found=1
+      fi
+      echo "  [$role] pid=${pid} $(cmdline_for_pid "$pid")" >&2
+    done
+  done
+}
+
+cleanup_role() {
+  local role="$1"
+  local -a pids=()
+  pids=(${(f)"$(find_role_pids "$role")"})
+  if (( ${#pids[@]} == 0 )); then
+    return 0
+  fi
+
+  echo "Limpiando procesos manuales [$role]: ${pids[*]}" >&2
+  kill "${pids[@]}" 2>/dev/null || true
+  sleep 1
+
+  local -a remaining=()
+  remaining=(${(f)"$(find_role_pids "$role")"})
+  if (( ${#remaining[@]} > 0 )); then
+    echo "Forzando cierre [$role]: ${remaining[*]}" >&2
+    kill -9 "${remaining[@]}" 2>/dev/null || true
+    sleep 1
+  fi
+}
+
+cleanup_unit_roles() {
+  local role
+  for role in ${(s: :)$(roles_for_unit "$1")}; do
+    cleanup_role "$role"
+  done
+}
+
+systemctl_status() {
+  local rc=0
+  "$SYSTEMCTL" --user status "$unit" --no-pager || rc=$?
+  print_strays
+  return $rc
+}
+
+systemctl_start() {
+  if ! "$SYSTEMCTL" --user is-active --quiet "$unit"; then
+    cleanup_unit_roles "$unit"
+  fi
+  exec "$SYSTEMCTL" --user start "$unit"
+}
+
+systemctl_stop() {
+  "$SYSTEMCTL" --user stop "$unit" || true
+  cleanup_unit_roles "$unit"
+}
+
+systemctl_restart() {
+  "$SYSTEMCTL" --user stop "$unit" || true
+  cleanup_unit_roles "$unit"
+  exec "$SYSTEMCTL" --user start "$unit"
+}
+
+case "$action" in
+  start)
+    systemctl_start
+    ;;
+  stop)
+    systemctl_stop
+    ;;
+  restart)
+    systemctl_restart
+    ;;
+  status)
+    systemctl_status
+    ;;
+  enable)
+    exec "$SYSTEMCTL" --user enable "$unit"
+    ;;
+  disable)
+    exec "$SYSTEMCTL" --user disable "$unit"
+    ;;
+  logs)
+    exec "$JOURNALCTL" --user -u "$unit" -f
+    ;;
+  *)
+    usage
+    exit 1
+    ;;
+esac
