@@ -28,6 +28,7 @@
 - `development/tests.md`: validaciones.
 - `development/troubleshooting.md`: fallos comunes.
 - `development/ai-collaboration.md`: skills, agents y MCP.
+- `change-control/`: estado vivo, planes activos y bitacora local para cambios grandes.
 
 ## Lanes
 

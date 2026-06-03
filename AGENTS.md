@@ -9,6 +9,7 @@ Guía canónica para Codex, Claude y cualquier IA que trabaje en este repo.
 - Usa Docker Compose desde WSL como runtime principal de validación; WSL/systemd queda como legacy.
 - Las detecciones deterministas viven en Python y YAML; las skills/agentes solo guían IA.
 - No cambies contratos públicos sin actualizar `docs/contracts/`.
+- Para cambios grandes, crea o actualiza primero un plan en `docs/change-control/active/`.
 
 ## Estructura Del Proyecto
 
@@ -46,6 +47,25 @@ PYTHONPATH="$PYTHONPATH" "$SCANNER_PYTHON" -c "import scanner_api.main, scanner_
 cd apps/scanner-web && npx tsc --noEmit
 ```
 
+## Reanudación De Sesión
+
+Antes de modificar el repo en una sesión nueva:
+
+1. Lee `docs/change-control/CURRENT_STATUS.md`.
+2. Revisa `docs/change-control/active/`.
+3. Ejecuta `git status --short --branch`.
+4. Identifica si el cambio solicitado pertenece a un plan activo.
+5. Si el cambio es grande y no tiene plan, crea uno con `docs/change-control/templates/large-change-plan.md`.
+
+Un cambio grande incluye migraciones Docker, cambios de contrato, filtros globales, rediseños de UI, cambios de pipeline, reglas de análisis o refactors que tocan varios subsistemas.
+
+## Control Local De Cambios
+
+- Git es local hasta que el usuario indique subir el repo.
+- Usa commits pequeños y con intención clara.
+- Actualiza `docs/change-control/CHANGELOG_LOCAL.md` cuando cierres un bloque funcional.
+- Al terminar un cambio grande, mueve su plan de `active/` a `completed/` y registra las validaciones reales.
+
 ## IA Vs Scripts
 
 - `rules/*.yaml` y `mcp-server/src/scanner_mcp/vulnerability_rules.py` ejecutan vulnerabilidades Android sin IA.
@@ -64,6 +84,7 @@ cd apps/scanner-web && npx tsc --noEmit
 
 Lee:
 
+- `docs/change-control/CURRENT_STATUS.md`
 - `docs/README.md`
 - `docs/architecture/overview.md`
 - `docs/contracts/results-layout.md`
