@@ -117,7 +117,8 @@ DEFAULT_PLATFORM_EMBEDDED_APK_REVIEW: dict[str, Any] = {
 DEFAULT_PLATFORM_SECRET_SCAN: dict[str, Any] = {
     "mode": "exhaustive",
     "chunk_size": 1048576,
-    "max_binary_strings_bytes": 8388608,
+    "max_binary_strings_bytes": 33554432,
+    "max_binary_strings": 100000,
     "max_container_depth": 2,
     "enable_specialized_parsers": True,
 }
@@ -330,6 +331,10 @@ def load_platform_secret_scan_config(config_path: Path | None = None) -> dict[st
     config["max_binary_strings_bytes"] = max(
         config["chunk_size"],
         int(config.get("max_binary_strings_bytes") or DEFAULT_PLATFORM_SECRET_SCAN["max_binary_strings_bytes"]),
+    )
+    config["max_binary_strings"] = max(
+        1000,
+        int(config.get("max_binary_strings") or DEFAULT_PLATFORM_SECRET_SCAN["max_binary_strings"]),
     )
     config["max_container_depth"] = max(0, int(config.get("max_container_depth") or DEFAULT_PLATFORM_SECRET_SCAN["max_container_depth"]))
     config["enable_specialized_parsers"] = bool(config.get("enable_specialized_parsers", True))

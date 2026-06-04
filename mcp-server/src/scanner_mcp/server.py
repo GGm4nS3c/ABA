@@ -7,6 +7,7 @@ import html
 import ipaddress
 import json
 import mimetypes
+import os
 import re
 import shutil
 import subprocess
@@ -59,6 +60,8 @@ FIRMWARE_OTA_TIMEOUT_SECONDS = 3600
 
 TEXT_FILE_SIZE_LIMIT = 10 * 1024 * 1024
 FINDINGS_PER_KIND_LIMIT = 200
+SECRET_SCAN_DEFAULT_MAX_BINARY_STRINGS = FINDINGS_PER_KIND_LIMIT * 500
+SECRET_SCAN_DEFAULT_MAX_BINARY_STRINGS_BYTES = 32 * 1024 * 1024
 TRUFFLEHOG_RESULTS_LIMIT = 100
 GITLEAKS_RESULTS_LIMIT = 100
 GITLEAKS_CONFIG = SCANNER_ROOT / "rules" / "gitleaks.toml"
@@ -218,6 +221,8 @@ SECRET_SCAN_CONTAINER_MARKERS = {
 }
 SECRET_SCAN_MIN_BINARY_STRING_LENGTH = 6
 SECRET_SCAN_MAX_TEXT_BYTES = 16 * 1024 * 1024
+FLOSS_DIRECT_MAX_FILE_BYTES = 0x1000000
+BINARY_DIRECT_TOOL_CONTAINER_TYPES = {"msi"}
 FIRMWARE_BOOT_IMAGE_NAMES = {"boot.img", "init_boot.img", "vendor_boot.img"}
 ANDROID_OTA_MARKER_NAMES = {
     "payload.bin",
@@ -4438,6 +4443,30 @@ def _run_optional_tool(
     return _run(command, cwd=cwd, timeout=timeout)
 
 
+def _skipped_tool_result(command: list[str], reason: str) -> dict[str, Any]:
+    return {
+        "command": command,
+        "ok": True,
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": "",
+        "skipped": True,
+        "reason": reason,
+    }
+
+
+def _capa_rules_dir() -> str | None:
+    candidate = Path(os.environ.get("SCANNER_CAPA_RULES_DIR") or "/opt/scanner/capa-rules")
+    try:
+        if candidate.is_dir() and any(candidate.rglob("*.yml")):
+            return str(candidate)
+        if candidate.is_dir() and any(candidate.rglob("*.yaml")):
+            return str(candidate)
+    except Exception:
+        return None
+    return None
+
+
 def _is_jadx_progress_log(prefix: str, detail: str) -> bool:
     tool_name = prefix.split("[", 1)[0].strip().lower()
     if tool_name != "jadx":
@@ -4886,7 +4915,13 @@ def _merge_secret_scan_bucket(
     return current
 
 
-def _extract_ascii_strings_from_binary(path: Path, *, chunk_size: int, max_bytes: int) -> tuple[str, bool]:
+def _extract_ascii_strings_from_binary(
+    path: Path,
+    *,
+    chunk_size: int,
+    max_bytes: int,
+    max_strings: int,
+) -> tuple[str, bool]:
     collected: list[str] = []
     seen: set[str] = set()
     carry = b""
@@ -4910,7 +4945,7 @@ def _extract_ascii_strings_from_binary(path: Path, *, chunk_size: int, max_bytes
                         continue
                     seen.add(value)
                     collected.append(value)
-                    if len(collected) >= FINDINGS_PER_KIND_LIMIT * 20:
+                    if max_strings > 0 and len(collected) >= max_strings:
                         truncated = True
                         break
                 if truncated:
@@ -4935,7 +4970,8 @@ def _scan_secret_binary_layer(path: Path, policy: dict[str, Any]) -> dict[str, l
     strings_text, _ = _extract_ascii_strings_from_binary(
         path,
         chunk_size=int(policy.get("chunk_size") or 1048576),
-        max_bytes=int(policy.get("max_binary_strings_bytes") or 8388608),
+        max_bytes=int(policy.get("max_binary_strings_bytes") or SECRET_SCAN_DEFAULT_MAX_BINARY_STRINGS_BYTES),
+        max_strings=int(policy.get("max_binary_strings") or SECRET_SCAN_DEFAULT_MAX_BINARY_STRINGS),
     )
     if not strings_text:
         return {"domains": [], "urls": [], "repo_urls": [], "endpoints": [], "api_endpoints": [], "ips": [], "candidate_secrets": [], "decoded_hits": []}
@@ -8432,12 +8468,13 @@ def elf_static_analysis(sample_path: str, project_name: str) -> dict[str, Any]:
 
 @mcp.tool()
 def binary_smoke_test(sample_path: str, project_name: str) -> dict[str, Any]:
-    """Run binary smoke tests with capa and FLOSS."""
+    """Run binary smoke tests with capa and FLOSS when the input is an executable binary."""
     try:
         project_name = _require_project_name(project_name)
         sample = _resolve_file(sample_path)
         scanner_config = _load_runtime_scanner_config()
         _validate_lane_input(sample, "binary_smoke_test", scanner_config)
+        artifact_type = _infer_binary_artifact_type(sample)
         run_dir = _make_run_dir("binary")
         input_dir = _readable_root(run_dir) / "input"
         input_dir.mkdir(parents=True, exist_ok=True)
@@ -8445,17 +8482,43 @@ def binary_smoke_test(sample_path: str, project_name: str) -> dict[str, Any]:
         shutil.copy2(sample, input_copy)
         capa_report = run_dir / "capa.json"
         floss_report = run_dir / "floss.json"
+        notes: list[str] = []
 
-        capa_result = _run(["capa", "-j", str(sample)], timeout=900)
-        if capa_result["ok"]:
-            capa_report.write_text(capa_result["stdout"])
+        capa_command = [_tool_command("capa"), "-j", str(sample)]
+        rules_dir = _capa_rules_dir()
+        if rules_dir:
+            capa_command = [_tool_command("capa"), "-r", rules_dir, "-j", str(sample)]
+        floss_command = [_tool_command("floss"), "-j", str(sample)]
 
-        floss_result = _run(["floss", "-j", str(sample)], timeout=900)
-        if floss_result["ok"]:
-            floss_report.write_text(floss_result["stdout"])
+        if artifact_type in BINARY_DIRECT_TOOL_CONTAINER_TYPES:
+            reason = f"{artifact_type}_container_materialized_in_readable_tree"
+            notes.append(
+                f"Se omite capa/FLOSS directo sobre {artifact_type}; el contenido extraido se materializa y se revisa por strings/observables."
+            )
+            capa_result = _skipped_tool_result(capa_command, reason)
+            floss_result = _skipped_tool_result(floss_command, reason)
+        else:
+            if not rules_dir:
+                notes.append("No se encontro SCANNER_CAPA_RULES_DIR; capa puede fallar si la instalacion no incluye reglas embebidas.")
+            capa_result = _run_optional_tool("capa", capa_command, timeout=900)
+            if capa_result["ok"] and not capa_result.get("skipped"):
+                capa_report.write_text(capa_result["stdout"])
+
+            try:
+                sample_size = sample.stat().st_size
+            except OSError:
+                sample_size = 0
+            if sample_size > FLOSS_DIRECT_MAX_FILE_BYTES:
+                notes.append(
+                    f"Se omite FLOSS directo porque el archivo supera {FLOSS_DIRECT_MAX_FILE_BYTES} bytes; los strings se extraen por la capa secret_scan."
+                )
+                floss_result = _skipped_tool_result(floss_command, "file_too_large_for_floss_direct")
+            else:
+                floss_result = _run_optional_tool("floss", floss_command, timeout=900)
+                if floss_result["ok"] and not floss_result.get("skipped"):
+                    floss_report.write_text(floss_result["stdout"])
 
         ok = capa_result["ok"] and floss_result["ok"]
-        artifact_type = _infer_binary_artifact_type(sample)
         report = {
             "run_id": run_dir.name,
             "artifact": {
@@ -8469,7 +8532,7 @@ def binary_smoke_test(sample_path: str, project_name: str) -> dict[str, Any]:
                 "status": "success" if ok else "partial_success",
                 "ok": ok,
                 "tools_used": ["capa", "floss"],
-                "notes": [],
+                "notes": notes,
                 "errors": [
                     f"{tool_name}: {(result.get('error') or result.get('stderr') or result.get('stdout') or 'tool failed').strip()[:400]}"
                     for tool_name, result in {"capa": capa_result, "floss": floss_result}.items()

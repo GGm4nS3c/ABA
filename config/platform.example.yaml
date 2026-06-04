@@ -71,12 +71,15 @@ intelligence:
       - accounts.google.com
       - callstack.github.io
       - capacitorjs.com
+      - cacerts.digicert.com
       - chat.stenciljs.com
       - cldr.unicode.org
       - cloud.google.com
       - code.google.com
       - company.com
       - creativecommons.org
+      - crl3.digicert.com
+      - crl4.digicert.com
       - crbug.com
       - dashif.org
       - devstreaming-cdn.apple.com
@@ -196,6 +199,7 @@ intelligence:
       - www.unoosa.org
       - www.videolan.org
       - www.w3.org
+      - wixtoolset.org
       - www.zte.com.cn
       - xiph.org
       - xml.org
@@ -223,7 +227,7 @@ intelligence:
       - '^vendor\.'
       - '^[a-z0-9_-]+\.hardware\..*\.info$'
       - '^console\.info$'
-      - '^(crl|ocsp)\.'
+      - '^(?:cacerts|crl\d*|ocsp)\.'
       - '^io\.sentry\.'
       - '^nav\.app$'
       - '^org\.bouncycastle\.'
@@ -258,6 +262,10 @@ intelligence:
       - '^/?(?:res|apex|hardware|external|out|system|vendor|product|framework|lib|etc|proc|sys|dev)/'
       - '^https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::|/|$)'
       - '^https?://(?:10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+)(?::|/|$)'
+      - '^/127\.0\.0\.1:?$'
+      - '(?i)^https?://[a-z]$'
+      - '(?i)^https?://(?:cacerts|crl\d+|ocsp)\.digicert\.com/'
+      - '(?i)^https?://wixtoolset\.org(?:/|$)'
       - '^https?://%[a-z]$'
       - '^https?://b/\d+'
       - '^01/1970$'
@@ -311,6 +319,7 @@ intelligence:
       - /readable/rootfs/vendor_dlkm/lib/modules/
       - /readable/rootfs-mounts/system_dlkm/lib/modules/
       - /readable/rootfs-mounts/vendor_dlkm/lib/modules/
+      - binary.wixuiwixca
       - microsoftedgewebview2runtimeinstaller.exe
       - .cargo/registry/src/index.crates.io
       - /rustc/
@@ -471,7 +480,8 @@ intelligence:
 secret_scan:
   mode: exhaustive
   chunk_size: 1048576
-  max_binary_strings_bytes: 8388608
+  max_binary_strings_bytes: 33554432
+  max_binary_strings: 100000
   max_container_depth: 2
   enable_specialized_parsers: true
 firmware:

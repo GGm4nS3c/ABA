@@ -57,6 +57,69 @@ class IntelligenceRunnerTest(unittest.TestCase):
         self.assertEqual(summary["buckets"]["domains"]["cleaned_count"], 1)
         self.assertEqual(cleaned[0]["normalized_value"], "storage.googleapis.com")
 
+    def test_cleaning_filters_msi_installer_noise_but_preserves_operational_invo_values(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            raw_domains = tmp / "domains.jsonl"
+            raw_urls = tmp / "urls.jsonl"
+            raw_endpoints = tmp / "endpoints.jsonl"
+            wix_source = "/results/readable/materialized/Binary.WixUIWixca"
+            app_source = "/results/readable/materialized/app.cab/Path"
+            raw_domains.write_text(
+                "\n".join(
+                    [
+                        json.dumps({"kind": "domain", "normalized_value": "cacerts.digicert.com", "raw_value": "cacerts.digicert.com", "source_path": wix_source, "location": {"path": wix_source, "line": 1}}),
+                        json.dumps({"kind": "domain", "normalized_value": "wixtoolset.org", "raw_value": "wixtoolset.org", "source_path": wix_source, "location": {"path": wix_source, "line": 2}}),
+                        json.dumps({"kind": "domain", "normalized_value": "api.invo.enteldigital.cl", "raw_value": "api.invo.enteldigital.cl", "source_path": app_source, "location": {"path": app_source, "line": 3}}),
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            raw_urls.write_text(
+                "\n".join(
+                    [
+                        json.dumps({"kind": "url", "normalized_value": "http://J", "raw_value": "http://J", "source_path": app_source, "location": {"path": app_source, "line": 4}}),
+                        json.dumps({"kind": "url", "normalized_value": "http://crl3.digicert.com/DigiCert.crl0", "raw_value": "http://crl3.digicert.com/DigiCert.crl0", "source_path": wix_source, "location": {"path": wix_source, "line": 5}}),
+                        json.dumps({"kind": "url", "normalized_value": "https://desktop-vc.invo-beta.enteldigital.cl/v1/updates/{{target}}", "raw_value": "https://desktop-vc.invo-beta.enteldigital.cl/v1/updates/{{target}}", "source_path": app_source, "location": {"path": app_source, "line": 6}}),
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            raw_endpoints.write_text(
+                "\n".join(
+                    [
+                        json.dumps({"kind": "endpoint", "normalized_value": "/127.0.0.1:", "raw_value": "/127.0.0.1:", "source_path": app_source, "location": {"path": app_source, "line": 7}}),
+                        json.dumps({"kind": "endpoint", "normalized_value": "/api/v1/health", "raw_value": "/api/v1/health", "source_path": app_source, "location": {"path": app_source, "line": 8}}),
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            report = {
+                "artifact": {"path": "/tmp/INVODesk.msi", "type": "msi"},
+                "artifacts": {
+                    "observable_raw_paths": {
+                        "domains": str(raw_domains),
+                        "urls": str(raw_urls),
+                        "endpoints": str(raw_endpoints),
+                    }
+                },
+            }
+
+            summary = _persist_observable_cleaned_inputs(report, {})
+            cleaned_domains = [json.loads(line) for line in Path(report["artifacts"]["observable_cleaned_paths"]["domains"]).read_text(encoding="utf-8").splitlines()]
+            cleaned_urls = [json.loads(line) for line in Path(report["artifacts"]["observable_cleaned_paths"]["urls"]).read_text(encoding="utf-8").splitlines()]
+            cleaned_endpoints = [json.loads(line) for line in Path(report["artifacts"]["observable_cleaned_paths"]["endpoints"]).read_text(encoding="utf-8").splitlines()]
+
+        self.assertEqual(summary["buckets"]["domains"]["cleaned_count"], 1)
+        self.assertEqual(cleaned_domains[0]["normalized_value"], "api.invo.enteldigital.cl")
+        self.assertEqual(summary["buckets"]["urls"]["cleaned_count"], 1)
+        self.assertEqual(cleaned_urls[0]["normalized_value"], "https://desktop-vc.invo-beta.enteldigital.cl/v1/updates/{{target}}")
+        self.assertEqual(summary["buckets"]["endpoints"]["cleaned_count"], 1)
+        self.assertEqual(cleaned_endpoints[0]["normalized_value"], "/api/v1/health")
+
     def test_build_intelligence_category_payload_prefers_cleaned_observable_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             raw_path = Path(tmpdir) / "domains.jsonl"

@@ -44,13 +44,20 @@ Montajes relevantes:
 
 - `docs/change-control/active/2026-06-03-msi-binary-observable-fixes.md`
 
+## Estado De Fixes MSI/Binarios
+
+- Implementado en codigo/config y reconstruido en Docker.
+- `secret_scan` en Docker carga `max_binary_strings_bytes=33554432` y `max_binary_strings=100000`.
+- `capa`/`floss` ya no se ejecutan directamente sobre contenedores MSI.
+- `floss` se omite en archivos mayores a su limite practico.
+- Worker Docker tiene `capa-rules` en `/opt/scanner/capa-rules`.
+- Limpieza universal MSI/Wix/DigiCert actualizada.
+
 ## Pendientes Conocidos
 
-- Retomar fixes MSI/binarios interrumpidos por freeze.
-- Confirmar limites de strings binarios y cobertura sobre binarios grandes extraidos desde MSI/CAB.
-- Revisar manejo de `capa` y `floss` para MSI contenedor y binarios extraidos.
-- Revisar ruido MSI/Wix/DigiCert en observables cleaned.
-- Validar que dominios, URLs, endpoints y secretos reales queden visibles en resultados nuevos.
+- Lanzar un nuevo escaneo MSI solo con autorizacion explicita.
+- Validar con resultado nuevo que dominios, URLs, endpoints y secretos reales queden visibles.
+- Si el nuevo MSI confirma el fix, mover el plan MSI/binarios a `docs/change-control/completed/`.
 
 ## Reglas Operativas
 

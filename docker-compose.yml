@@ -49,6 +49,8 @@ services:
       SCANNER_RESULTS_ROOT: /data/results
       SCANNER_CONFIG_DIR: /app/config
       SCANNER_TOOLS_DIR: /opt/scanner/tools/bin
+      SCANNER_CAPA_RULES_DIR: /opt/scanner/capa-rules
+      PATH: /opt/scanner/tools/bin:/usr/local/bin:/usr/bin:/bin
       SCANNER_PLATFORM_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-scanner}:${POSTGRES_PASSWORD:-scanner}@postgres:5432/${POSTGRES_DB:-scanner}
       SCANNER_PLATFORM_REDIS_URL: redis://redis:6379/0
       SCANNER_PLATFORM_STORAGE_ROOT: /data/results/_platform
@@ -78,6 +80,8 @@ services:
       SCANNER_RESULTS_ROOT: /data/results
       SCANNER_CONFIG_DIR: /app/config
       SCANNER_TOOLS_DIR: /opt/scanner/tools/bin
+      SCANNER_CAPA_RULES_DIR: /opt/scanner/capa-rules
+      PATH: /opt/scanner/tools/bin:/usr/local/bin:/usr/bin:/bin
       SCANNER_PLATFORM_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-scanner}:${POSTGRES_PASSWORD:-scanner}@postgres:5432/${POSTGRES_DB:-scanner}
       SCANNER_PLATFORM_REDIS_URL: redis://redis:6379/0
       SCANNER_PLATFORM_STORAGE_ROOT: /data/results/_platform

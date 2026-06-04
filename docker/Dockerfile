@@ -11,6 +11,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SCANNER_RESULTS_ROOT=/data/results \
     SCANNER_CONFIG_DIR=/app/config \
     SCANNER_TOOLS_DIR=/opt/scanner/tools/bin \
+    SCANNER_CAPA_RULES_DIR=/opt/scanner/capa-rules \
     SCANNER_PYTHON=/usr/local/bin/python \
     PATH=/opt/scanner/tools/bin:/usr/local/bin:/usr/bin:/bin
 
@@ -66,6 +67,7 @@ ARG JADX_VERSION=1.5.1
 ARG APKTOOL_VERSION=2.10.0
 ARG SYFT_VERSION=v1.27.1
 ARG GRYPE_VERSION=v0.96.0
+ARG CAPA_RULES_VERSION=v9.4.0
 
 COPY docker/vendor-tools /tmp/vendor-tools
 COPY docker/install-worker-tools.sh /tmp/install-worker-tools.sh

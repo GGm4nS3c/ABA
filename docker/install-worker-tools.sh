@@ -2,10 +2,12 @@
 set -euo pipefail
 
 TOOLS_DIR="${SCANNER_TOOLS_DIR:-/opt/scanner/tools/bin}"
+CAPA_RULES_DIR="${SCANNER_CAPA_RULES_DIR:-/opt/scanner/capa-rules}"
+CAPA_RULES_VERSION="${CAPA_RULES_VERSION:-v9.4.0}"
 TOOL_VENV="/opt/scanner/tool-venv"
 VENDOR_TOOLS_DIR="${VENDOR_TOOLS_DIR:-/tmp/vendor-tools}"
 
-mkdir -p "$TOOLS_DIR" /opt/scanner/downloads
+mkdir -p "$TOOLS_DIR" "$CAPA_RULES_DIR" /opt/scanner/downloads
 
 apt-get update
 apt-get install -y --no-install-recommends \
@@ -70,6 +72,22 @@ for tool_name in apkleaks unblob capa floss; do
     ln -sf "$TOOL_VENV/bin/$tool_name" "$TOOLS_DIR/$tool_name"
   fi
 done
+
+if ! find "$CAPA_RULES_DIR" -type f \( -name '*.yml' -o -name '*.yaml' \) -print -quit | grep -q .; then
+  tmp_dir="$(mktemp -d)"
+  curl -fsSL "https://github.com/mandiant/capa-rules/archive/refs/tags/${CAPA_RULES_VERSION}.zip" -o /opt/scanner/downloads/capa-rules.zip
+  unzip -q /opt/scanner/downloads/capa-rules.zip -d "$tmp_dir"
+  rules_root="$(find "$tmp_dir" -maxdepth 1 -type d -name 'capa-rules-*' | head -1)"
+  if [ -z "$rules_root" ]; then
+    echo "Unable to find capa rules in ${CAPA_RULES_VERSION}" >&2
+    rm -rf "$tmp_dir"
+    exit 1
+  fi
+  rm -rf "$CAPA_RULES_DIR"
+  mkdir -p "$CAPA_RULES_DIR"
+  cp -a "$rules_root"/. "$CAPA_RULES_DIR"/
+  rm -rf "$tmp_dir"
+fi
 
 if command -v simg2img >/dev/null 2>&1; then ln -sf "$(command -v simg2img)" "$TOOLS_DIR/simg2img"; fi
 if command -v fsck.erofs >/dev/null 2>&1; then ln -sf "$(command -v fsck.erofs)" "$TOOLS_DIR/fsck.erofs"; fi
