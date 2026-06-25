@@ -8,6 +8,7 @@ Guía canónica para Codex, Claude y cualquier IA que trabaje en este repo.
 - No escribas resultados dentro del repo; los resultados viven en `SCANNER_RESULTS_ROOT`.
 - Usa Docker Compose desde WSL como runtime principal de validación; WSL/systemd queda como legacy.
 - Las detecciones deterministas viven en Python y YAML; las skills/agentes solo guían IA.
+- Para operar escaneos desde IA/VS Code, usa el MCP `scanner-docker` contra la API Docker; no ejecutes binarios locales ni el MCP legacy salvo solicitud explícita.
 - No cambies contratos públicos sin actualizar `docs/contracts/`.
 - Para cambios grandes, crea o actualiza primero un plan en `docs/change-control/active/`.
 
@@ -40,6 +41,8 @@ scripts/docker/aba-docker-wsl init
 scripts/docker/aba-docker-wsl build
 scripts/docker/aba-docker-wsl up
 scripts/docker/aba-docker-wsl validate
+scripts/docker/aba-docker-wsl scan apk ./app.apk --project Demo --external-tools
+bin/start-scanner-docker-mcp
 source scripts/ops/load-scanner-env
 scripts/ops/aba-scannerctl status
 scripts/ops/aba-scannerctl restart
@@ -71,6 +74,8 @@ Un cambio grande incluye migraciones Docker, cambios de contrato, filtros global
 - `rules/*.yaml` y `mcp-server/src/scanner_mcp/vulnerability_rules.py` ejecutan vulnerabilidades Android sin IA.
 - `packages/scanner-core/src/scanner_core/intelligence_runner.py` ejecuta revisión semántica opcional por buckets.
 - `.agents/skills/` y `.codex/agents/` son contexto para Codex/IA; no reemplazan reglas deterministas.
+- `scanner-docker` permite a agentes consultar/lanzar jobs por API Docker; la ejecución real sigue en el worker Docker.
+- `scanner_mcp.server` es legacy/local; no es el flujo portable recomendado.
 
 ## Contratos Que Debes Preservar
 
@@ -89,4 +94,5 @@ Lee:
 - `docs/architecture/overview.md`
 - `docs/contracts/results-layout.md`
 - `docs/contracts/observables.md`
+- `docs/deployment/scanner-docker-mcp.md`
 - La skill aplicable en `.agents/skills/`

@@ -44,7 +44,7 @@ Montajes relevantes:
 ## Planes Activos
 
 - `docs/change-control/active/2026-06-03-msi-binary-observable-fixes.md`
-- `docs/change-control/active/2026-06-24-docker-mobsf-github-backup.md`
+- `docs/change-control/active/2026-06-25-scanner-docker-mcp.md`
 
 ## Estado De Fixes MSI/Binarios
 
@@ -60,7 +60,7 @@ Montajes relevantes:
 - Lanzar un nuevo escaneo MSI solo con autorizacion explicita.
 - Validar con resultado nuevo que dominios, URLs, endpoints y secretos reales queden visibles.
 - Si el nuevo MSI confirma el fix, mover el plan MSI/binarios a `docs/change-control/completed/`.
-- Completar respaldo a GitHub cuando el usuario entregue la URL del remoto existente.
+- Completar commit/push del MCP `scanner-docker`.
 
 ## Reglas Operativas
 

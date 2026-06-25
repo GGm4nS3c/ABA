@@ -1,0 +1,18 @@
+#!/usr/bin/env zsh
+set -eu
+
+script_path="${(%):-%x}"
+script_dir="${script_path:A:h}"
+repo_root="${SCANNER_REPO_ROOT:-$(cd -- "$script_dir/../.." && pwd)}"
+python_bin="${SCANNER_MCP_PYTHON:-$repo_root/mcp-server/.venv/bin/python}"
+
+if [ ! -x "$python_bin" ]; then
+  python_bin="${SCANNER_PYTHON:-python3}"
+fi
+
+export SCANNER_REPO_ROOT="$repo_root"
+export PYTHONPATH="$repo_root/mcp-server/src${PYTHONPATH:+:$PYTHONPATH}"
+export SCANNER_DOCKER_API_BASE_URL="${SCANNER_DOCKER_API_BASE_URL:-http://localhost:8001}"
+
+cd "$repo_root"
+exec "$python_bin" -m scanner_mcp.docker_server "$@"

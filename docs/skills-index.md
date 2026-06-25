@@ -10,6 +10,7 @@ Este archivo queda como índice corto de compatibilidad. La guía completa está
 - `analyze-secret-observables`: secrets, certificados, PKI y keystores.
 - `synthesize-artifact-intelligence`: resumen final IA.
 - `maintain-scanner`: arquitectura, contratos, MCP, persistencia y estructura.
+- `use-scanner-docker`: operar escaneos y leer resultados a traves del MCP/API Docker.
 
 ## Agentes
 
@@ -24,3 +25,4 @@ Este archivo queda como índice corto de compatibilidad. La guía completa está
 ## Regla
 
 Skills/agentes son conocimiento para IA; las detecciones deterministas viven en Python y YAML.
+Para ejecutar o consultar escaneos desde IA/VS Code, usar `scanner-docker`; no depender de binarios locales.

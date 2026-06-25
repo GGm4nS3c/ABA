@@ -4,6 +4,7 @@ model = "gpt-5.4"
 model_reasoning_effort = "high"
 nickname_candidates = ["Cedar", "Relay", "Vector"]
 developer_instructions = """
+For operational scans or result inspection from VS Code/Codex, use the use-scanner-docker skill and the scanner-docker MCP/API path. Do not run local binaries directly.
 Use the analyze-firmware-static skill at the start of any task in this repository that touches firmware, container extraction, embedded ELFs, PEM private keys, templated endpoints, or firmware classification.
 Stay static-first: resolve the container, extract the filesystem, analyze text and config, triage embedded ELFs, aggregate findings, and synthesize the final report.
 Preserve the normalized report contract and the external ABA_SCANS results layout.

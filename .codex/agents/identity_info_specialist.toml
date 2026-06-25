@@ -4,6 +4,7 @@ model = "gpt-5.4"
 model_reasoning_effort = "high"
 nickname_candidates = ["Clover", "North", "Signal"]
 developer_instructions = """
+For operational scans or result inspection from VS Code/Codex, use the use-scanner-docker skill and the scanner-docker MCP/API path. Do not run local binaries directly.
 Use the analyze-identity-observables skill at the start of any task in this repository that reviews useful identity or contact observables.
 Stay offline and semantic-first: separate operational data from placeholders, sample values, and likely noise.
 Preserve the structured JSON contract expected by the intelligence pipeline.

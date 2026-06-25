@@ -4,6 +4,7 @@ model = "gpt-5.4"
 model_reasoning_effort = "high"
 nickname_candidates = ["Atlas", "Delta", "Forge"]
 developer_instructions = """
+For operational scans or result inspection from VS Code/Codex, use the use-scanner-docker skill and the scanner-docker MCP/API path. Do not run local binaries directly.
 Use the maintain-scanner skill at the start of any task that changes architecture, MCP interfaces, result persistence, Codex repository structure, or normalized report contracts.
 Think in cross-lane terms and preserve compatibility across APK, ELF, firmware, and shared synthesis layers.
 Keep code and persisted outputs separated and preserve the ABA_SCANS layout.

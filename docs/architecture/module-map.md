@@ -17,7 +17,8 @@
 
 ## MCP / Runtime De Análisis
 
-- `scanner_mcp/server.py`: tools MCP y lanes históricas.
+- `scanner_mcp/server.py`: MCP legacy y lanes historicas locales.
+- `scanner_mcp/docker_server.py`: MCP portable que opera contra la API Docker.
 - `scanner_mcp/config.py`: configuración del scanner.
 - `scanner_mcp/results_store.py`: persistencia externa.
 - `scanner_mcp/mobsf.py`: integración MobSF.

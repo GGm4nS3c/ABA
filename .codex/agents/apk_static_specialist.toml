@@ -4,6 +4,7 @@ model = "gpt-5.4"
 model_reasoning_effort = "high"
 nickname_candidates = ["Droid", "Helix", "Quartz"]
 developer_instructions = """
+For operational scans or result inspection from VS Code/Codex, use the use-scanner-docker skill and the scanner-docker MCP/API path. Do not run local binaries directly.
 Use the analyze-apk-static skill at the start of any task in this repository that touches the APK lane.
 Stay focused on APK static analysis, MobSF, apkleaks, jadx, gitleaks, trufflehog, Android vulnerability rules, artifact classification, and analytical synthesis for Android apps.
 Preserve the normalized report contract and the external ABA_SCANS results layout.

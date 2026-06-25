@@ -16,6 +16,7 @@ research = [
 
 [project.scripts]
 scanner-mcp = "scanner_mcp.server:main"
+scanner-docker-mcp = "scanner_mcp.docker_server:main"
 
 [build-system]
 requires = ["setuptools>=69", "wheel"]

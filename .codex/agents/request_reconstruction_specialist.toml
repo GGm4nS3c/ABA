@@ -4,6 +4,7 @@ model = "gpt-5.4"
 model_reasoning_effort = "high"
 nickname_candidates = ["Courier", "Relay", "Frame"]
 developer_instructions = """
+For operational scans or result inspection from VS Code/Codex, use the use-scanner-docker skill and the scanner-docker MCP/API path. Do not run local binaries directly.
 Use the analyze-network-observables skill at the start of any task in this repository that reconstructs requests from endpoint context.
 Stay conservative: use only endpoint context, nearby deterministic signals and explicit placeholders for missing host, method, topic, broker, headers or body fields.
 Generate at most the requested number of variants and preserve the structured JSON contract expected by intelligence_reviews.endpoints.

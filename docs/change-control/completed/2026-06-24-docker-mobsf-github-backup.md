@@ -1,6 +1,6 @@
 # Integracion MobSF En Docker Y Respaldo GitHub
 
-Estado: active - implementacion en curso
+Estado: completed
 Creado: 2026-06-24
 Owner: Codex/humano
 
@@ -32,8 +32,8 @@ Integrar MobSF como servicio siempre activo del runtime Docker Compose, actualiz
 - [x] Validar API, web y MobSF.
 - [x] Validar alcance desde `worker` a `http://mobsf:8000`.
 - [x] Crear commit local.
-- [ ] Agregar remote GitHub existente.
-- [ ] Push de `main` al remoto.
+- [x] Agregar remote GitHub existente.
+- [x] Push de `main` al remoto.
 
 ## Validacion Esperada
 
@@ -65,3 +65,5 @@ Integrar MobSF como servicio siempre activo del runtime Docker Compose, actualiz
 - `scripts/docker/aba-docker-wsl validate`: OK, incluye herramientas del worker y conectividad MobSF.
 - `GET /api/v1/runtime/overview`: MobSF `enabled=true`, `available=true`, `status_text=Disponible para jobs APK.`
 - Commit local creado: `1ba1079` (`feat: integrate mobsf into docker stack`).
+- Remote configurado: `https://github.com/GGm4nS3c/ABA.git`.
+- Push de `main` confirmado por el usuario.

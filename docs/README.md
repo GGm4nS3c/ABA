@@ -19,6 +19,7 @@
 
 - `deployment/systemd-services.md`: runtime local WSL/systemd.
 - `deployment/docker-wsl.md`: runtime recomendado Docker Compose desde WSL.
+- `deployment/scanner-docker-mcp.md`: MCP portable para agentes/VS Code sobre la API Docker.
 - `deployment/docker-prep.md`: estado Docker, contexto exportable y comandos operativos.
 - `deployment/docker-export-plan.md`: plan, estado y pendientes de exportación Docker completa.
 

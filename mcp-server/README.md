@@ -1,7 +1,11 @@
 # scanner-mcp
 
-Minimal MCP server to automate smoke tests for the scanner toolchain installed
-in this WSL environment.
+This package exposes two MCP entrypoints:
+
+- `scanner-mcp`: legacy local/WSL MCP that can execute scanner lanes directly.
+- `scanner-docker-mcp`: portable MCP that calls the Docker scanner API and never executes local analysis binaries.
+
+Use `scanner-docker-mcp` for VS Code/Codex/Claude operation on new machines.
 
 The scanner is intentionally focused on static analysis and IOC extraction:
 
@@ -18,6 +22,26 @@ Every persisted analysis now also generates:
 - identity inference based on local evidence first and web enrichment second
 
 ## Tools
+
+### scanner-docker-mcp
+
+- `docker_healthcheck`
+- `list_projects`
+- `create_project`
+- `submit_scan`
+- `job_status`
+- `job_events`
+- `cancel_job`
+- `get_report`
+- `get_analysis`
+- `list_artifacts`
+- `read_artifact`
+- `search_artifacts`
+- `get_observables`
+- `review_embedded_apk`
+- `review_embedded_artifact`
+
+### scanner-mcp legacy
 
 - `tool_healthcheck`
 - `mobsf_healthcheck`
@@ -152,6 +176,14 @@ pip install -e .
 ```
 
 ## Register in Codex
+
+Docker-backed MCP:
+
+```bash
+codex mcp add scanner-docker -- "${SCANNER_REPO_ROOT:-$HOME/scanner-tooling}/bin/start-scanner-docker-mcp"
+```
+
+Legacy local MCP:
 
 ```bash
 codex mcp add scanner -- "${SCANNER_REPO_ROOT:-$HOME/scanner-tooling}/bin/start-scanner-mcp"

@@ -19,4 +19,6 @@ Este changelog resume cambios locales importantes. No reemplaza `git log`; agreg
 - Se integro MobSF como servicio del compose base, expuesto en `http://localhost:8000` y accesible internamente como `http://mobsf:8000`.
 - Se activo MobSF en la configuracion Docker versionada y se documento `MOBSF_API_KEY` como secreto local no versionable.
 - Se amplio `.gitignore` para excluir muestras y artefactos pesados como `APKs/`, APKs, MSI, CAB e imagenes.
-- Queda pendiente configurar remoto GitHub existente y hacer push cuando el usuario entregue la URL.
+- Se configuro el remoto `https://github.com/GGm4nS3c/ABA.git` y el usuario confirmo push de `main`.
+- Se inicio el plan `2026-06-25-scanner-docker-mcp` para operar escaneos y resultados desde agentes/VS Code por API Docker.
+- Se agrego el MCP `scanner-docker`, el wrapper `bin/start-scanner-docker-mcp`, la skill `use-scanner-docker` y el comando `scripts/docker/aba-docker-wsl scan`.

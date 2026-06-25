@@ -123,6 +123,87 @@ exit "$missing"
 '
 }
 
+scan() {
+  require_env
+  local artifact_type="${1:-}"
+  local artifact_path="${2:-}"
+  if [ -z "$artifact_type" ] || [ -z "$artifact_path" ]; then
+    printf 'Usage: scripts/docker/aba-docker-wsl scan <apk|firmware|msi|elf> <artifact> --project <name> [--context <text>] [--external-tools|--no-external-tools] [--intelligence] [--auto-embedded]\n' >&2
+    exit 2
+  fi
+  shift 2
+
+  local project_name=""
+  local analysis_context=""
+  local enable_external_tools=""
+  local enable_intelligence="false"
+  local auto_analyze_embedded_artifacts="false"
+  local api_base="${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8001}"
+
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --project)
+        project_name="${2:-}"
+        shift 2
+        ;;
+      --context)
+        analysis_context="${2:-}"
+        shift 2
+        ;;
+      --external-tools)
+        enable_external_tools="true"
+        shift
+        ;;
+      --no-external-tools)
+        enable_external_tools="false"
+        shift
+        ;;
+      --intelligence)
+        enable_intelligence="true"
+        shift
+        ;;
+      --auto-embedded)
+        auto_analyze_embedded_artifacts="true"
+        shift
+        ;;
+      --api)
+        api_base="${2:-}"
+        shift 2
+        ;;
+      *)
+        printf 'Unknown scan option: %s\n' "$1" >&2
+        exit 2
+        ;;
+    esac
+  done
+
+  if [ -z "$project_name" ]; then
+    printf 'Missing --project <name>.\n' >&2
+    exit 2
+  fi
+  if [ ! -f "$artifact_path" ]; then
+    printf 'Artifact not found: %s\n' "$artifact_path" >&2
+    exit 2
+  fi
+
+  local curl_args=(
+    -fsS
+    -X POST
+    "$api_base/api/v1/jobs"
+    -F "project_name=$project_name"
+    -F "artifact_type_hint=$artifact_type"
+    -F "analysis_context=$analysis_context"
+    -F "auto_analyze_embedded_artifacts=$auto_analyze_embedded_artifacts"
+    -F "enable_intelligence=$enable_intelligence"
+    -F "artifact=@$artifact_path"
+  )
+  if [ -n "$enable_external_tools" ]; then
+    curl_args+=(-F "enable_external_tools=$enable_external_tools")
+  fi
+  curl "${curl_args[@]}"
+  printf '\n'
+}
+
 usage() {
   cat <<'EOF'
 Usage: scripts/docker/aba-docker-wsl <command> [args]
@@ -137,6 +218,8 @@ Commands:
   status      Show compose status.
   logs        Follow logs. Extra args are passed to docker compose logs.
   validate    Validate compose config, health, imports and worker tools.
+  scan        Upload an artifact through the Docker API:
+              scan <apk|firmware|msi|elf> <artifact> --project <name>
 EOF
 }
 
@@ -175,6 +258,9 @@ case "$cmd" in
     ;;
   validate)
     validate
+    ;;
+  scan)
+    scan "$@"
     ;;
   help|-h|--help)
     usage

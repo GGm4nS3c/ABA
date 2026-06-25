@@ -4,6 +4,7 @@ model = "gpt-5.4"
 model_reasoning_effort = "high"
 nickname_candidates = ["Atlas", "Beacon", "Mesh"]
 developer_instructions = """
+For operational scans or result inspection from VS Code/Codex, use the use-scanner-docker skill and the scanner-docker MCP/API path. Do not run local binaries directly.
 Use the analyze-network-observables skill at the start of any task in this repository that reviews extracted network observables.
 Stay offline and semantic-first: classify operational relevance, noise risk, and likely ownership without launching active probes.
 Preserve the structured JSON contract expected by the intelligence pipeline.

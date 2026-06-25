@@ -131,6 +131,14 @@ Validar herramientas:
 scripts/docker/aba-docker-wsl validate
 ```
 
+Lanzar escaneos por script:
+
+```bash
+scripts/docker/aba-docker-wsl scan apk ./app.apk --project Demo --external-tools
+scripts/docker/aba-docker-wsl scan firmware ./fw.zip --project Demo --auto-embedded
+scripts/docker/aba-docker-wsl scan msi ./setup.msi --project Demo
+```
+
 ## Pendientes Reales
 
 ### 1. Paridad Fina WSL/Docker
@@ -166,13 +174,15 @@ Si se requiere IA dentro de Docker:
 
 ### 4. MCP En Docker
 
-El MCP existe en el repo y se instala como paquete Python, pero no hay servicio `mcp` en compose.
+El MCP Docker-backed existe como `scanner-docker-mcp` y se registra por stdio desde el host/VS Code. No necesita servicio dentro de compose porque llama a la API Docker.
 
-Si se requiere:
+Registro recomendado:
 
-- añadir servicio `mcp`
-- definir puerto/stdio según el cliente MCP
-- documentar conexión desde Codex/Claude
+```bash
+codex mcp add scanner-docker -- "$PWD/bin/start-scanner-docker-mcp"
+```
+
+El MCP legacy `scanner-mcp` queda solo para compatibilidad WSL/local.
 
 ### 5. Prueba End-To-End
 
