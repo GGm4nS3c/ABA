@@ -19,6 +19,7 @@
 - `SCANNER_DOCKER_CONFIG_HOST_ROOT`: ruta WSL montada como `/app/config`.
 - `NEXT_PUBLIC_EDITOR_PATH_MAPPINGS`: traducción de rutas internas para VS Code.
 - `NEXT_PUBLIC_WSL_DISTRO_NAME`: distro usada para links `\\wsl.localhost\<distro>\...`.
+- `MOBSF_API_KEY`: API key local de MobSF para que `api` y `worker` consulten `http://mobsf:8000`.
 
 Los YAML aceptan `${SCANNER_REPO_ROOT}`, `${SCANNER_RESULTS_ROOT}` y `${SCANNER_TOOLS_DIR}`. Si no están definidos, el loader usa defaults locales seguros.
 
@@ -54,7 +55,7 @@ Defaults del runtime Docker:
 - `SCANNER_DOCKER_CONFIG_HOST_ROOT=<repo>/docker-data/config`
 - `NEXT_PUBLIC_EDITOR_PATH_MAPPINGS=/data/results=<repo>/docker-data/results`
 - `intelligence.enabled=false`
-- MobSF deshabilitado por defecto.
+- MobSF integrado en compose; requiere API key valida para figurar disponible.
 
 `scripts/docker/aba-docker-wsl init` genera `.env.docker` con rutas absolutas de la máquina actual y copia la configuración base desde `docker/config/` hacia `docker-data/config/`.
 

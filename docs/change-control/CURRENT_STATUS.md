@@ -1,6 +1,6 @@
 # Estado Actual Del Scanner
 
-Ultima actualizacion: 2026-06-03.
+Ultima actualizacion: 2026-06-24.
 
 ## Punto Seguro
 
@@ -25,7 +25,8 @@ Validado el 2026-06-03:
 - `worker`: healthy.
 - `postgres`: healthy.
 - `redis`: healthy.
-- `minio`: detenido, no bloqueante mientras `storage.backend=filesystem`.
+- `minio`: disponible; no bloqueante mientras `storage.backend=filesystem`.
+- `mobsf`: integrado al compose base como servicio separado en `http://localhost:8000`.
 
 Montajes relevantes:
 
@@ -38,11 +39,12 @@ Montajes relevantes:
 - `SCANNER_RESULTS_ROOT=/data/results`.
 - `SCANNER_CONFIG_DIR=/app/config`.
 - IA/Codex esta desactivada por defecto en Docker.
-- MobSF queda como integracion externa/opcional, no embebida en el compose base.
+- MobSF se consume por red interna Docker desde `http://mobsf:8000`; requiere API key local en `.env.docker`, Settings o config local ignorada.
 
 ## Planes Activos
 
 - `docs/change-control/active/2026-06-03-msi-binary-observable-fixes.md`
+- `docs/change-control/active/2026-06-24-docker-mobsf-github-backup.md`
 
 ## Estado De Fixes MSI/Binarios
 
@@ -58,6 +60,7 @@ Montajes relevantes:
 - Lanzar un nuevo escaneo MSI solo con autorizacion explicita.
 - Validar con resultado nuevo que dominios, URLs, endpoints y secretos reales queden visibles.
 - Si el nuevo MSI confirma el fix, mover el plan MSI/binarios a `docs/change-control/completed/`.
+- Completar respaldo a GitHub cuando el usuario entregue la URL del remoto existente.
 
 ## Reglas Operativas
 

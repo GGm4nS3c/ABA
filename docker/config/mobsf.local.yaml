@@ -13,8 +13,8 @@ docker:
   api_key: ""
 
 external:
-  base_url: ""
-  api_key: ""
+  base_url: "http://mobsf:8000"
+  api_key: "${MOBSF_API_KEY}"
 
 analysis:
   export_pdf: false

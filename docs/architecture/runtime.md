@@ -2,7 +2,7 @@
 
 El scanner soporta dos runtimes:
 
-- Docker Compose desde WSL: runtime principal y portable con `web`, `api`, `worker`, `postgres`, `redis` y `minio`.
+- Docker Compose desde WSL: runtime principal y portable con `web`, `api`, `worker`, `postgres`, `redis`, `minio` y `mobsf`.
 - WSL/systemd: runtime legacy local para compatibilidad y recuperación.
 
 ## Procesos
@@ -13,6 +13,7 @@ El scanner soporta dos runtimes:
 - Redis: proceso local systemd en WSL o servicio `redis` en Docker.
 - Postgres: base de datos local en WSL o servicio `postgres` en Docker.
 - MinIO: servicio Docker disponible para storage S3-compatible.
+- MobSF: servicio Docker para analisis estatico APK, disponible en `http://localhost:8000` y desde contenedores como `http://mobsf:8000`.
 - MCP: servidor `scanner_mcp.server` arrancado por Codex cuando se usa la integración MCP.
 
 ## Entrypoints
@@ -82,7 +83,8 @@ Validación mínima:
 ```bash
 curl http://localhost:8001/api/v1/health
 curl http://localhost:3000
+curl http://localhost:8000/api_docs
 scripts/docker/aba-docker-wsl status
 ```
 
-MobSF no se levanta en el compose base. IA/Codex queda desactivada por defecto.
+MobSF se levanta en el compose base. IA/Codex queda desactivada por defecto.

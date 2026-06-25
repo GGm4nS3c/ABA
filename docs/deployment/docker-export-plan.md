@@ -2,7 +2,7 @@
 
 Este documento guía la migración Docker del scanner usando WSL como entorno de desarrollo y Docker Compose como runtime principal.
 
-Estado al 2026-05-26: Docker Compose ya levanta la plataforma base completa sin MobSF embebido.
+Estado al 2026-06-24: Docker Compose levanta la plataforma base con MobSF como servicio separado dentro del stack.
 
 ## Objetivo
 
@@ -14,11 +14,12 @@ Entregar un runtime portable con:
 - `postgres`: base de datos de plataforma.
 - `redis`: cola Celery y eventos.
 - `minio`: infraestructura S3-compatible disponible para storage.
+- `mobsf`: backend MobSF para analisis estatico APK.
 
 Defaults decididos:
 
 - IA/Codex desactivada por defecto.
-- MobSF excluido del compose base; queda como integración externa opcional.
+- MobSF incluido en el compose base como contenedor separado, expuesto en `http://localhost:8000`.
 - Resultados persistidos en `${SCANNER_DOCKER_RESULTS_HOST_ROOT}`, montado en contenedores como `/data/results`.
 - Configuración persistida en `${SCANNER_DOCKER_CONFIG_HOST_ROOT}`, montada como `/app/config`.
 - WSL/systemd queda soportado como modo legacy; no es el flujo principal.
@@ -41,6 +42,7 @@ Defaults decididos:
 - `postgres`
 - `redis`
 - `minio`
+- `mobsf`
 - `api`
 - `worker`
 - `web`
@@ -52,6 +54,7 @@ Puertos expuestos:
 - Postgres: `5432`
 - Redis: `6379`
 - MinIO: `9000/9001`
+- MobSF: `8000/1337`
 
 ### Worker Full
 
@@ -76,6 +79,7 @@ Docker usa:
 - `SCANNER_DOCKER_RESULTS_HOST_ROOT=<repo>/docker-data/results` en el host WSL.
 - `SCANNER_DOCKER_CONFIG_HOST_ROOT=<repo>/docker-data/config` en el host WSL.
 - `NEXT_PUBLIC_EDITOR_PATH_MAPPINGS=/data/results=<repo>/docker-data/results` para que los links de VS Code traduzcan rutas internas del contenedor.
+- `MOBSF_API_KEY=<api_key_local>` para que `api` y `worker` consuman MobSF por red interna Docker.
 - `NEXT_PUBLIC_WSL_DISTRO_NAME=<distro_wsl>` para generar links `\\wsl.localhost\<distro>\...`.
 
 La configuración Docker incluye limpieza de dominios con:
@@ -139,15 +143,16 @@ Docker ya tiene defaults funcionales, pero conviene revisar si debe declarar exp
 - límites de materialización
 - flags de herramientas externas
 
-### 2. MobSF Opcional
+### 2. MobSF Integrado
 
-MobSF queda fuera del compose base para reducir peso y evitar arranque lento.
+MobSF ya forma parte del compose base. Corre como servicio separado, no dentro del `worker`.
 
-Opciones futuras:
+Notas operativas:
 
-- `docker-compose.mobsf.yml`
-- profile `mobsf`
-- uso solo como instancia externa configurada desde Settings
+- URL host: `http://localhost:8000`.
+- URL interna para `api` y `worker`: `http://mobsf:8000`.
+- La API key no se versiona; se define en `.env.docker` o desde Settings.
+- Si MobSF no responde, el scanner debe degradar a `partial_success` o registrar limitacion, no abortar todo el analisis.
 
 ### 3. IA/Codex Opcional
 
@@ -176,7 +181,7 @@ Falta una prueba funcional Docker controlada:
 - Escanear un APK pequeño con IA desactivada.
 - Confirmar `report.json`, `analysis.json`, `analysis.md`.
 - Confirmar `readable/`, `script-results/` y observables.
-- Confirmar que MobSF no participa si está deshabilitado.
+- Confirmar que MobSF participa si las herramientas externas estan habilitadas y la API key es valida.
 - Confirmar resultados en `/data/results` dentro del contenedor y en `docker-data/results` desde WSL/Windows.
 
 ## Aceptación De La Migración Docker
@@ -186,5 +191,6 @@ La migración se puede considerar operativa cuando:
 - `docker compose up` deja `web`, `api` y `worker` healthy.
 - Settings muestra herramientas disponibles.
 - Un APK pequeño produce resultados completos sin IA.
+- MobSF responde en `http://localhost:8000/api_docs` y desde `worker` via `http://mobsf:8000`.
 - La configuración persiste entre recreaciones si se habilita el volumen de config.
 - WSL/systemd sigue disponible como modo legacy sin cambiar resultados existentes.

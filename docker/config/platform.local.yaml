@@ -305,8 +305,8 @@ tools:
     unpack_bootimg.py: /opt/scanner/tools/bin/unpack_bootimg.py
   external:
     mobsf:
-      enabled: false
+      enabled: true
       lanes:
         - apk
       config_document: mobsf
-      description: MobSF no se levanta en el compose base; configurar una instancia externa y habilitar desde Settings si se requiere.
+      description: MobSF corre como servicio interno de Docker Compose y se usa en jobs APK cuando las herramientas externas estan habilitadas.

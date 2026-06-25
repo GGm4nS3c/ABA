@@ -1,6 +1,6 @@
 # ABA Scanner Tooling
 
-Plataforma de análisis estático para APKs, firmware, ELF/binarios embebidos y artefactos relacionados. El scanner combina herramientas deterministas, reglas YAML, extracción de strings/observables, MobSF opcional y revisión semántica con Codex/IA cuando el usuario la activa.
+Plataforma de análisis estático para APKs, firmware, ELF/binarios embebidos y artefactos relacionados. El scanner combina herramientas deterministas, reglas YAML, extracción de strings/observables, MobSF integrado en Docker y revisión semántica con Codex/IA cuando el usuario la activa.
 
 ## Mapa Rápido
 
@@ -27,7 +27,7 @@ scripts/docker/aba-docker-wsl up
 scripts/docker/aba-docker-wsl validate
 ```
 
-La UI queda en `http://localhost:3000` y la API en `http://localhost:8001`. El runtime recomendado es Docker Desktop con integración WSL habilitada; WSL/systemd se conserva solo como modo legacy.
+La UI queda en `http://localhost:3000`, la API en `http://localhost:8001` y MobSF en `http://localhost:8000`. El runtime recomendado es Docker Desktop con integración WSL habilitada; WSL/systemd se conserva solo como modo legacy.
 
 ## Resultados
 
@@ -64,9 +64,9 @@ run.log
 
 Runtimes soportados:
 
-- Docker Compose desde WSL es el runtime principal: `web`, `api`, `worker`, `postgres`, `redis` y `minio`.
+- Docker Compose desde WSL es el runtime principal: `web`, `api`, `worker`, `postgres`, `redis`, `minio` y `mobsf`.
 - WSL/systemd sigue disponible como modo legacy para compatibilidad y recuperación.
-- En Docker, la IA/Codex está desactivada por defecto y MobSF queda como integración externa opcional.
+- En Docker, la IA/Codex está desactivada por defecto y MobSF corre como servicio separado del stack.
 - Las rutas portables se controlan con `SCANNER_REPO_ROOT`, `SCANNER_RESULTS_ROOT`, `SCANNER_CONFIG_DIR`, `SCANNER_TOOLS_DIR` y `SCANNER_PYTHON`.
 
 Comandos Docker:

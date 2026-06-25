@@ -7,7 +7,7 @@ Este es el flujo recomendado para operar y desarrollar el scanner. WSL se usa co
 - WSL2 instalado.
 - Docker Desktop con integración habilitada para la distro WSL.
 - `docker` y `docker compose` disponibles dentro de WSL.
-- Puertos libres: `3000`, `8001`, `5432`, `6379`, `9000`, `9001`.
+- Puertos libres: `3000`, `8000`, `8001`, `1337`, `5432`, `6379`, `9000`, `9001`.
 
 Verificación rápida:
 
@@ -34,6 +34,8 @@ El comando `init` crea:
 - `docker-data/config`
 
 También copia `docker/config/*.local.yaml` hacia `docker-data/config/` si aún no existen.
+
+MobSF corre dentro del compose base. La API key no se versiona; configura `MOBSF_API_KEY` en `.env.docker` o desde Settings cuando quieras que los jobs APK consuman MobSF.
 
 ## Rutas
 
@@ -64,6 +66,15 @@ scripts/docker/aba-docker-wsl restart
 scripts/docker/aba-docker-wsl down
 ```
 
+Validación rápida de servicios:
+
+```bash
+curl http://localhost:8001/api/v1/health
+curl http://localhost:3000
+curl http://localhost:8000/api_docs
+docker compose --env-file .env.docker exec -T worker python -c 'import urllib.request; urllib.request.urlopen("http://mobsf:8000/api_docs", timeout=10); print("mobsf-network-ok")'
+```
+
 Si cambian archivos de código o frontend:
 
 ```bash
@@ -76,6 +87,6 @@ Si cambian variables `NEXT_PUBLIC_*`, reconstruir `web` para que Next.js las emb
 ## Notas
 
 - IA/Codex queda desactivada por defecto.
-- MobSF no forma parte del compose base; se configura como integración externa si se necesita.
+- MobSF forma parte del compose base como servicio separado; si falla, el scanner debe registrar limitacion y no abortar el analisis completo.
 - WSL/systemd queda como modo legacy y no debe usarse para validar el runtime principal.
 - No versionar `.env.docker`, `docker-data/results` ni `docker-data/config`.

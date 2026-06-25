@@ -4,7 +4,7 @@ set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/../.." && pwd)"
 env_file="$repo_root/.env.docker"
-services=(postgres redis minio api worker web)
+services=(postgres redis minio mobsf api worker web)
 
 detect_wsl_distro() {
   if [ -n "${WSL_DISTRO_NAME:-}" ]; then
@@ -62,6 +62,10 @@ POSTGRES_PASSWORD=scanner
 MINIO_ROOT_USER=minioadmin
 MINIO_ROOT_PASSWORD=minioadmin
 
+MOBSF_USERNAME=mobsf
+MOBSF_PASSWORD=mobsf
+MOBSF_API_KEY=
+
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8001
 NEXT_PUBLIC_WSL_DISTRO_NAME=$distro
 
@@ -95,10 +99,16 @@ validate() {
   if command -v curl >/dev/null 2>&1; then
     curl -fsS http://localhost:8001/api/v1/health >/dev/null
     curl -fsS http://localhost:3000 >/dev/null
+    curl -fsS http://localhost:8000/api_docs >/dev/null
   fi
 
   compose exec -T api python -c "import scanner_api.main; print('api-ok')"
   compose exec -T worker python -c "import scanner_worker.tasks; print('worker-ok')"
+  compose exec -T worker python - <<'PY'
+import urllib.request
+urllib.request.urlopen("http://mobsf:8000/api_docs", timeout=10).read(1)
+print("mobsf-network-ok")
+PY
   compose exec -T worker sh -c '
 missing=0
 for tool in jadx apktool gitleaks trufflehog syft grype payload-dumper-go rabin2 avbtool unpack_bootimg.py binwalk file strings openssl; do
@@ -121,7 +131,7 @@ Commands:
   init        Create .env.docker and persistent docker-data/config/results.
               Use `init --force` to regenerate .env.docker.
   build       Build api, worker and web images.
-  up          Start postgres, redis, minio, api, worker and web.
+  up          Start postgres, redis, minio, mobsf, api, worker and web.
   down        Stop the compose stack.
   restart     Recreate api, worker and web using the current images.
   status      Show compose status.

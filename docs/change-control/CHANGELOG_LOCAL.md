@@ -12,3 +12,11 @@ Este changelog resume cambios locales importantes. No reemplaza `git log`; agreg
 - Se creo plan activo para retomar fixes MSI/binarios.
 - Se implementaron fixes MSI/binarios: mayor cobertura de strings, omision de `capa`/`floss` directo sobre MSI, limite practico para `floss`, instalacion de `capa-rules` en worker Docker y limpieza universal de ruido MSI/Wix/DigiCert.
 - Se reconstruyeron `scanner-tooling-api` y `scanner-tooling-worker`, y se validaron API/worker healthy con herramientas del worker disponibles en `/opt/scanner/tools/bin`.
+
+## 2026-06-24
+
+- Se inicio el plan `2026-06-24-docker-mobsf-github-backup`.
+- Se integro MobSF como servicio del compose base, expuesto en `http://localhost:8000` y accesible internamente como `http://mobsf:8000`.
+- Se activo MobSF en la configuracion Docker versionada y se documento `MOBSF_API_KEY` como secreto local no versionable.
+- Se amplio `.gitignore` para excluir muestras y artefactos pesados como `APKs/`, APKs, MSI, CAB e imagenes.
+- Queda pendiente configurar remoto GitHub existente y hacer push cuando el usuario entregue la URL.

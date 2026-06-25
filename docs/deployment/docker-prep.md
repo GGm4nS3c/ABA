@@ -12,8 +12,7 @@ El compose base levanta:
 - `postgres`: base de datos de plataforma.
 - `redis`: broker Celery y estado.
 - `minio`: infraestructura S3-compatible disponible.
-
-MobSF no se levanta por defecto. Se usa como integración externa opcional si se configura desde Settings.
+- `mobsf`: backend MobSF para analisis estatico APK en `http://localhost:8000`.
 
 ## Contexto Exportable
 
@@ -40,6 +39,7 @@ Debe quedar fuera:
 - resultados `ABA_SCANS`
 - caches de test/build
 - `tools/bin/`
+- muestras locales como `APKs/`, firmwares, MSI y dumps.
 
 Las herramientas externas no se copian desde `tools/bin/`; se instalan dentro de la imagen `worker`.
 
@@ -61,7 +61,7 @@ Defaults principales:
 - `SCANNER_DOCKER_CONFIG_HOST_ROOT=<repo>/docker-data/config`
 - `NEXT_PUBLIC_EDITOR_PATH_MAPPINGS=/data/results=<repo>/docker-data/results`
 - IA/Codex desactivada por defecto.
-- MobSF deshabilitado por defecto.
+- MobSF integrado en compose; requiere `MOBSF_API_KEY` valida para reportar disponible en Settings.
 
 La configuración se monta desde `docker-data/config` en `/app/config`; los cambios hechos desde Settings sobreviven a recreaciones de contenedores.
 
@@ -86,6 +86,7 @@ Estado:
 ```bash
 scripts/docker/aba-docker-wsl status
 curl http://localhost:8001/api/v1/health
+curl http://localhost:8000/api_docs
 ```
 
 Validar herramientas del worker:
@@ -96,7 +97,6 @@ scripts/docker/aba-docker-wsl validate
 
 ## Pendientes
 
-- Añadir compose override o profile opcional para MobSF si se quiere runtime autosuficiente con análisis MobSF.
 - Añadir servicio MCP si se quiere exponer el scanner por MCP desde Docker.
 - Definir fase separada para IA/Codex dentro de Docker.
 - Ejecutar prueba funcional end-to-end con un APK pequeño y confirmar resultados en `/data/results` dentro de contenedores y en `docker-data/results` desde WSL.

@@ -39,6 +39,22 @@ services:
     volumes:
       - scanner_minio:/data
 
+  mobsf:
+    image: opensecurity/mobile-security-framework-mobsf:latest
+    container_name: scanner-mobsf
+    environment:
+      DJANGO_SUPERUSER_USERNAME: ${MOBSF_USERNAME:-mobsf}
+      DJANGO_SUPERUSER_PASSWORD: ${MOBSF_PASSWORD:-mobsf}
+    ports:
+      - "8000:8000"
+      - "1337:1337"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api_docs', timeout=5)\" || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 120s
+
   api:
     build:
       context: .
@@ -54,6 +70,7 @@ services:
       SCANNER_PLATFORM_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-scanner}:${POSTGRES_PASSWORD:-scanner}@postgres:5432/${POSTGRES_DB:-scanner}
       SCANNER_PLATFORM_REDIS_URL: redis://redis:6379/0
       SCANNER_PLATFORM_STORAGE_ROOT: /data/results/_platform
+      MOBSF_API_KEY: ${MOBSF_API_KEY:-}
     ports:
       - "8001:8001"
     volumes:
@@ -85,6 +102,7 @@ services:
       SCANNER_PLATFORM_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-scanner}:${POSTGRES_PASSWORD:-scanner}@postgres:5432/${POSTGRES_DB:-scanner}
       SCANNER_PLATFORM_REDIS_URL: redis://redis:6379/0
       SCANNER_PLATFORM_STORAGE_ROOT: /data/results/_platform
+      MOBSF_API_KEY: ${MOBSF_API_KEY:-}
     volumes:
       - ${SCANNER_DOCKER_RESULTS_HOST_ROOT:-${PWD}/docker-data/results}:/data/results
       - ${SCANNER_DOCKER_CONFIG_HOST_ROOT:-${PWD}/docker-data/config}:/app/config

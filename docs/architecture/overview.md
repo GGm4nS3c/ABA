@@ -36,5 +36,6 @@ El compose portable levanta:
 - `postgres`: base de datos de plataforma.
 - `redis`: broker Celery y estado.
 - `minio`: storage S3-compatible disponible, aunque el default actual usa filesystem.
+- `mobsf`: backend MobSF para analisis estatico APK.
 
-Docker no incluye MobSF por defecto y no activa IA/Codex salvo configuración explícita.
+Docker incluye MobSF como servicio separado y no activa IA/Codex salvo configuración explícita.
