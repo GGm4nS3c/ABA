@@ -31,7 +31,7 @@ Integrar MobSF como servicio siempre activo del runtime Docker Compose, actualiz
 - [x] Levantar/recrear stack con MobSF integrado.
 - [x] Validar API, web y MobSF.
 - [x] Validar alcance desde `worker` a `http://mobsf:8000`.
-- [ ] Crear commit local.
+- [x] Crear commit local.
 - [ ] Agregar remote GitHub existente.
 - [ ] Push de `main` al remoto.
 
@@ -64,3 +64,4 @@ Integrar MobSF como servicio siempre activo del runtime Docker Compose, actualiz
 - `docker compose --env-file .env.docker exec -T worker python ... http://mobsf:8000/api_docs`: `mobsf-network-ok`.
 - `scripts/docker/aba-docker-wsl validate`: OK, incluye herramientas del worker y conectividad MobSF.
 - `GET /api/v1/runtime/overview`: MobSF `enabled=true`, `available=true`, `status_text=Disponible para jobs APK.`
+- Commit local creado: `1ba1079` (`feat: integrate mobsf into docker stack`).
