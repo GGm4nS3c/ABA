@@ -27,7 +27,7 @@ scripts/docker/aba-docker-wsl up
 scripts/docker/aba-docker-wsl validate
 ```
 
-La UI queda en `http://localhost:3000`, la API en `http://localhost:8001` y MobSF en `http://localhost:8000`. El runtime recomendado es Docker Desktop con integración WSL habilitada; WSL/systemd se conserva solo como modo legacy.
+La UI queda en `http://localhost:${WEB_PORT:-3443}`, la API en `http://localhost:8001` y MobSF en `http://localhost:8000`. El runtime recomendado es Docker Desktop con integración WSL habilitada; WSL/systemd se conserva solo como modo legacy.
 
 ## Resultados
 

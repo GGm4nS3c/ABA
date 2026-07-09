@@ -134,7 +134,7 @@ services:
       INTERNAL_API_BASE_URL: http://api:8001
       NODE_ENV: production
     ports:
-      - "3000:3000"
+      - "${WEB_PORT:-3443}:3000"
     depends_on:
       api:
         condition: service_healthy

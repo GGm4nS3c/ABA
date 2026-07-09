@@ -6,7 +6,7 @@ Docker es el runtime recomendado del scanner cuando se ejecuta desde WSL con Doc
 
 El compose base levanta:
 
-- `web`: UI Next.js en `http://localhost:3000`.
+- `web`: UI Next.js en `http://localhost:${WEB_PORT:-3443}`.
 - `api`: FastAPI en `http://localhost:8001`.
 - `worker`: Celery con herramientas pesadas de análisis.
 - `postgres`: base de datos de plataforma.

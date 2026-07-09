@@ -20,7 +20,7 @@ Ultima actualizacion: 2026-06-24.
 
 Validado el 2026-06-03:
 
-- `web`: healthy en `http://localhost:3000`.
+- `web`: healthy en `http://localhost:${WEB_PORT:-3443}`; en esta maquina `WEB_PORT=3443`.
 - `api`: healthy en `http://localhost:8001/api/v1/health`.
 - `worker`: healthy.
 - `postgres`: healthy.

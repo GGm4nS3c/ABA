@@ -82,7 +82,7 @@ Validación mínima:
 
 ```bash
 curl http://localhost:8001/api/v1/health
-curl http://localhost:3000
+curl "http://localhost:${WEB_PORT:-3443}"
 curl http://localhost:8000/api_docs
 scripts/docker/aba-docker-wsl status
 ```

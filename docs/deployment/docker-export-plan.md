@@ -49,7 +49,7 @@ Defaults decididos:
 
 Puertos expuestos:
 
-- Web: `3000`
+- Web: `${WEB_PORT:-3443}` hacia contenedor `3000`
 - API: `8001`
 - Postgres: `5432`
 - Redis: `6379`
@@ -115,7 +115,7 @@ Validar health:
 
 ```bash
 curl http://localhost:8001/api/v1/health
-curl http://localhost:3000
+curl "http://localhost:${WEB_PORT:-3443}"
 scripts/docker/aba-docker-wsl status
 ```
 

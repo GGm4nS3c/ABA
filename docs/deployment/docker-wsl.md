@@ -7,7 +7,7 @@ Este es el flujo recomendado para operar y desarrollar el scanner. WSL se usa co
 - WSL2 instalado.
 - Docker Desktop con integración habilitada para la distro WSL.
 - `docker` y `docker compose` disponibles dentro de WSL.
-- Puertos libres: `3000`, `8000`, `8001`, `1337`, `5432`, `6379`, `9000`, `9001`.
+- Puertos libres: `${WEB_PORT:-3443}`, `8000`, `8001`, `1337`, `5432`, `6379`, `9000`, `9001`.
 
 Verificación rápida:
 
@@ -70,7 +70,7 @@ Validación rápida de servicios:
 
 ```bash
 curl http://localhost:8001/api/v1/health
-curl http://localhost:3000
+curl "http://localhost:${WEB_PORT:-3443}"
 curl http://localhost:8000/api_docs
 docker compose --env-file .env.docker exec -T worker python -c 'import urllib.request; urllib.request.urlopen("http://mobsf:8000/api_docs", timeout=10); print("mobsf-network-ok")'
 ```

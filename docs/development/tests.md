@@ -36,7 +36,7 @@ Validar compose:
 scripts/docker/aba-docker-wsl init
 scripts/docker/aba-docker-wsl status
 curl http://localhost:8001/api/v1/health
-curl http://localhost:3000
+curl "http://localhost:${WEB_PORT:-3443}"
 ```
 
 Validar herramientas del worker:

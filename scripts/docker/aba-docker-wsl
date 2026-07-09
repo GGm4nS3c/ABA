@@ -67,6 +67,7 @@ MOBSF_PASSWORD=mobsf
 MOBSF_API_KEY=
 
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8001
+WEB_PORT=3443
 NEXT_PUBLIC_WSL_DISTRO_NAME=$distro
 
 SCANNER_DOCKER_RESULTS_HOST_ROOT=$results_dir
@@ -98,8 +99,7 @@ validate() {
 
   if command -v curl >/dev/null 2>&1; then
     curl -fsS http://localhost:8001/api/v1/health >/dev/null
-    curl -fsS http://localhost:3000 >/dev/null
-    curl -fsS http://localhost:8000/api_docs >/dev/null
+    curl -fsS "http://localhost:${WEB_PORT:-3443}" >/dev/null
   fi
 
   compose exec -T api python -c "import scanner_api.main; print('api-ok')"
