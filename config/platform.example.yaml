@@ -15,6 +15,7 @@ api:
   port: 8001
   cors_origins:
     - http://localhost:3000
+    - http://localhost:3443
 codex:
   command: codex
   repo_root: ${SCANNER_REPO_ROOT}

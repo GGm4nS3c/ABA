@@ -28,7 +28,7 @@ DEFAULT_PLATFORM_CONFIG: dict[str, Any] = {
     "api": {
         "host": "0.0.0.0",
         "port": 8001,
-        "cors_origins": ["http://localhost:3000"],
+        "cors_origins": ["http://localhost:3000", "http://localhost:3443"],
     },
     "codex": {
         "command": "codex",
