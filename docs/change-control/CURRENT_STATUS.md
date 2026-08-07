@@ -1,12 +1,14 @@
 # Estado Actual Del Scanner
 
-Ultima actualizacion: 2026-06-24.
+Ultima actualizacion: 2026-07-17.
 
 ## Punto Seguro
 
 - Git local inicializado en rama `main`.
 - Baseline recuperado: `b50117a` (`chore: establish recovered scanner baseline`).
-- No hay remoto configurado y no se debe hacer push sin instruccion explicita.
+- Remoto configurado: `origin=https://github.com/GGm4nS3c/ABA.git`.
+- Ultimo commit local observado: `3a878c4` (`fix: allow docker web port in api cors`).
+- La rama `main` esta cinco commits por delante de `origin/main` y el worktree contiene cambios de varios planes; no agruparlos en un commit sin revisar alcance.
 
 ## Runtime Principal
 
@@ -18,7 +20,7 @@ Ultima actualizacion: 2026-06-24.
 
 ## Estado Docker Observado
 
-Validado el 2026-06-03:
+Validado el 2026-07-17:
 
 - `web`: healthy en `http://localhost:${WEB_PORT:-3443}`; en esta maquina `WEB_PORT=3443`.
 - `api`: healthy en `http://localhost:8001/api/v1/health`.
@@ -44,7 +46,9 @@ Montajes relevantes:
 ## Planes Activos
 
 - `docs/change-control/active/2026-06-03-msi-binary-observable-fixes.md`
-- No hay planes activos de Docker/MCP.
+- `docs/change-control/active/2026-07-09-observable-noise-filtering.md`
+- `docs/change-control/active/2026-07-10-apk-post-persist-stall.md`
+- `docs/change-control/active/2026-07-10-safe-job-deletion-cancellation.md`
 
 ## Estado De Fixes MSI/Binarios
 
@@ -55,12 +59,31 @@ Montajes relevantes:
 - Worker Docker tiene `capa-rules` en `/opt/scanner/capa-rules`.
 - Limpieza universal MSI/Wix/DigiCert actualizada.
 
+## Soporte MSIX/AppX
+
+- Implementado para `.msix`, `.appx`, `.msixbundle` y `.appxbundle`.
+- Clasifica por manifiestos internos y enruta a `binary_smoke_test` sin ejecutar el paquete.
+- Materializa ZIP de forma segura e inventaria identidad, publisher, capabilities, full trust, aplicaciones, dependencias, firma y PE embebidos.
+- Persiste `script-results/tool-outputs/windows-package/analysis.json` y expone una card especifica en Results.
+- `capa` y FLOSS se aplican a PE extraidos con limites, no al contenedor MSIX/AppX.
+- Validado dentro de Docker: core 45/45, MCP 102/102, API 20/20 y worker 2/2.
+- Plan cerrado en `docs/change-control/completed/2026-07-17-msix-appx-support.md`.
+
+## Estado De Build Docker
+
+- Las dependencias del sistema del worker y las herramientas descargadas estan separadas en capas.
+- Descargas externas con reintentos, `.part`, timeout y HTTP/1.1.
+- Syft 1.27.1 y Grype 0.96.0 fueron verificados dentro del worker.
+- `api`, `worker` y `web` fueron recreados y estan healthy.
+
 ## Pendientes Conocidos
 
 - Lanzar un nuevo escaneo MSI solo con autorizacion explicita.
 - Validar con resultado nuevo que dominios, URLs, endpoints y secretos reales queden visibles.
 - Si el nuevo MSI confirma el fix, mover el plan MSI/binarios a `docs/change-control/completed/`.
 - Probar end-to-end un escaneo APK pequeno desde script o MCP solo cuando el usuario lo autorice.
+- Validar MSIX/AppX con una muestra real solo cuando el usuario autorice un nuevo escaneo.
+- Tratar en un cambio separado las vulnerabilidades npm preexistentes reportadas durante el build web.
 
 ## Reglas Operativas
 

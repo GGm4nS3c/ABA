@@ -48,6 +48,8 @@ Reinicia la sesión de Codex/VS Code después de registrar el MCP.
 scripts/docker/aba-docker-wsl scan apk ./app.apk --project Demo --external-tools
 scripts/docker/aba-docker-wsl scan firmware ./fw.zip --project Router --auto-embedded
 scripts/docker/aba-docker-wsl scan msi ./setup.msi --project MSI-Demo
+scripts/docker/aba-docker-wsl scan msix ./app.msix --project MSIX-Demo
+scripts/docker/aba-docker-wsl scan appxbundle ./suite.appxbundle --project AppX-Demo
 ```
 
 Opciones útiles:

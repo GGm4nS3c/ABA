@@ -28,6 +28,13 @@ from scanner_core.job_store import (
     utcnow,
 )
 from scanner_core.models import Job, JobEvent, Project
+from scanner_core.intelligence_runner import (
+    _observable_candidate_host,
+    _observable_cleaning_policy,
+    _observable_host_cleaning_reason,
+    _observable_source_filter_reason,
+    _observable_value_cleaning_reason,
+)
 from scanner_core.result_payloads import compact_analysis_payload, compact_report_payload
 from scanner_core.runtime_status import runtime_overview
 from scanner_core.settings import load_platform_config
@@ -77,10 +84,13 @@ OBSERVABLE_BUCKET_KEYS: dict[str, tuple[str, ...]] = {
     "secrets": ("secrets",),
 }
 OBSERVABLE_VIEWS = {"cleaned", "raw", "skipped", "review", "ai_selected", "ai_discarded"}
+PRESENTATION_FILTER_BUCKETS = {"domains", "urls", "endpoints", "api_endpoints"}
 OBSERVABLE_SNIPPET_CONTEXT_CHARS = 180
 OBSERVABLE_SNIPPET_CONTEXT_LINES = 2
 OBSERVABLE_SNIPPET_MAX_LINE_CHARS = 420
 OBSERVABLE_SNIPPET_MAX_TOTAL_CHARS = 1600
+ACTIVE_JOB_STATUSES = {"queued", "running", "cancelling"}
+TERMINAL_JOB_STATUSES = {"completed", "failed", "cancelled"}
 
 
 def _limited_artifact_collection(base_dir: Path) -> dict[str, Any]:
@@ -228,6 +238,140 @@ def _lookup_bucket_value(mapping: Any, bucket: str) -> Any:
     return None
 
 
+def _observable_value_for_presentation_filter(item: dict[str, Any]) -> str:
+    return str(
+        item.get("normalized_value")
+        or item.get("raw_value")
+        or item.get("value")
+        or item.get("endpoint_value")
+        or ""
+    ).strip()
+
+
+def _normalize_observable_for_presentation_filter(item: Any) -> dict[str, Any]:
+    normalized = dict(item) if isinstance(item, dict) else {"value": item}
+    value = _observable_value_for_presentation_filter(normalized)
+    if value:
+        normalized.setdefault("normalized_value", value)
+        normalized.setdefault("raw_value", value)
+        normalized.setdefault("value", value)
+    return normalized
+
+
+def _presentation_filter_reason(
+    bucket: str,
+    item: dict[str, Any],
+    report: dict[str, Any],
+    config: dict[str, Any],
+) -> str:
+    normalized_bucket = "endpoints" if bucket == "api_endpoints" else bucket
+    if normalized_bucket not in {"domains", "urls", "endpoints"}:
+        return ""
+    normalized_item = _normalize_observable_for_presentation_filter(item)
+    policy = _observable_cleaning_policy(config)
+    source_reason = _observable_source_filter_reason(normalized_bucket, normalized_item, report, config)
+    if source_reason:
+        return source_reason
+    value_reason = _observable_value_cleaning_reason(normalized_bucket, normalized_item, policy)
+    if value_reason:
+        return value_reason
+    host = _observable_candidate_host(normalized_bucket, normalized_item)
+    return _observable_host_cleaning_reason(normalized_bucket, host, normalized_item, policy) if host else ""
+
+
+def _filter_observable_items_for_presentation(
+    bucket: str,
+    items: list[Any],
+    report: dict[str, Any],
+    config: dict[str, Any],
+) -> tuple[list[dict[str, Any]], int]:
+    if bucket not in PRESENTATION_FILTER_BUCKETS:
+        normalized = [item if isinstance(item, dict) else {"value": item} for item in items]
+        return normalized, 0
+    kept: list[dict[str, Any]] = []
+    filtered_count = 0
+    for item in items:
+        normalized_item = _normalize_observable_for_presentation_filter(item)
+        if _presentation_filter_reason(bucket, normalized_item, report, config):
+            filtered_count += 1
+            continue
+        kept.append(normalized_item)
+    return kept, filtered_count
+
+
+def _apply_presentation_filters_to_payload(payload: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        return payload
+    filtered_payload = json.loads(json.dumps(payload))
+    metadata = {
+        "enabled": True,
+        "mode": "current_yaml_presentation",
+        "filtered_counts": {},
+    }
+    kept_counts: dict[str, int] = {}
+    findings = filtered_payload.get("findings")
+    if isinstance(findings, dict):
+        for bucket in sorted(PRESENTATION_FILTER_BUCKETS):
+            values = findings.get(bucket)
+            if not isinstance(values, list):
+                continue
+            kept, filtered_count = _filter_observable_items_for_presentation(bucket, values, filtered_payload, config)
+            findings[bucket] = kept
+            kept_counts[bucket] = len(kept)
+            if filtered_count:
+                metadata["filtered_counts"][bucket] = filtered_count
+    reviews = filtered_payload.get("intelligence_reviews")
+    if isinstance(reviews, dict):
+        for bucket in sorted(PRESENTATION_FILTER_BUCKETS):
+            review = reviews.get(bucket)
+            if not isinstance(review, dict):
+                continue
+            for key in ("selected", "discarded"):
+                values = review.get(key)
+                if not isinstance(values, list):
+                    continue
+                kept, filtered_count = _filter_observable_items_for_presentation(bucket, values, filtered_payload, config)
+                review[key] = kept
+                review[f"{key}_count"] = len(kept)
+                if filtered_count:
+                    metadata["filtered_counts"][f"intelligence_reviews.{bucket}.{key}"] = filtered_count
+            if isinstance(review.get("selected"), list):
+                review["selected_count"] = len(review["selected"])
+            if isinstance(review.get("discarded"), list):
+                review["discarded_count"] = len(review["discarded"])
+    observable_summary = filtered_payload.get("observable_summary")
+    findings = filtered_payload.get("findings")
+    if isinstance(observable_summary, dict) and isinstance(findings, dict):
+        for bucket, count_key in (
+            ("domains", "domains_count"),
+            ("urls", "urls_count"),
+            ("endpoints", "endpoints_count"),
+            ("api_endpoints", "api_endpoints_count"),
+        ):
+            values = findings.get(bucket)
+            if isinstance(values, list) and count_key in observable_summary:
+                observable_summary[count_key] = len(values)
+        total = 0
+        for count_key in ("domains_count", "urls_count", "endpoints_count", "api_endpoints_count", "ips_count", "secrets_count"):
+            total += int(observable_summary.get(count_key) or 0)
+        if total:
+            observable_summary["total"] = total
+            observable_summary["total_observables"] = total
+    cleaning_summary = filtered_payload.get("observable_cleaning_summary")
+    if isinstance(cleaning_summary, dict):
+        buckets = cleaning_summary.get("buckets")
+        if isinstance(buckets, dict):
+            for bucket, kept_count in kept_counts.items():
+                bucket_summary = buckets.get(bucket)
+                if not isinstance(bucket_summary, dict):
+                    continue
+                previous_cleaned = int(bucket_summary.get("cleaned_count") or kept_count)
+                bucket_summary["cleaned_count"] = kept_count
+                bucket_summary["presentation_filtered_count"] = max(previous_cleaned - kept_count, 0)
+    filtered_payload["presentation_filters"] = metadata
+    return filtered_payload
+
+
 def _relative_to_root(root: Path, target: Path) -> str | None:
     try:
         return str(target.resolve().relative_to(root.resolve()))
@@ -296,6 +440,40 @@ def _read_jsonl_window(path: Path | None, *, limit: int, offset: int) -> tuple[l
                     items.append({"raw_line": line})
             total += 1
     return items, total
+
+
+def _read_jsonl_filtered_window(
+    path: Path | None,
+    *,
+    bucket: str,
+    report: dict[str, Any],
+    config: dict[str, Any],
+    limit: int,
+    offset: int,
+) -> tuple[list[dict[str, Any]], int, int]:
+    if path is None or not path.exists() or not path.is_file():
+        return [], 0, 0
+    items: list[dict[str, Any]] = []
+    total = 0
+    filtered_count = 0
+    with path.open("r", encoding="utf-8", errors="ignore") as handle:
+        for raw_line in handle:
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                parsed: Any = json.loads(line)
+            except json.JSONDecodeError:
+                parsed = {"raw_line": line}
+            normalized = parsed if isinstance(parsed, dict) else {"value": parsed}
+            normalized = _normalize_observable_for_presentation_filter(normalized)
+            if _presentation_filter_reason(bucket, normalized, report, config):
+                filtered_count += 1
+                continue
+            if total >= offset and len(items) < limit:
+                items.append(normalized)
+            total += 1
+    return items, total, filtered_count
 
 
 def _observable_item_terms(item: dict[str, Any]) -> list[str]:
@@ -419,6 +597,8 @@ def _intelligence_review_items(
     view: str,
     limit: int,
     offset: int,
+    presentation_filters: bool = False,
+    config: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     reviews = analysis.get("intelligence_reviews") or report.get("intelligence_reviews") or {}
     review = _lookup_bucket_value(reviews, bucket)
@@ -429,6 +609,8 @@ def _intelligence_review_items(
     if not isinstance(values, list):
         return [], 0
     normalized = [item if isinstance(item, dict) else {"value": item} for item in values]
+    if presentation_filters:
+        normalized, _ = _filter_observable_items_for_presentation(bucket, normalized, report, config or RUNTIME)
     return normalized[offset : offset + limit], len(normalized)
 
 
@@ -594,6 +776,55 @@ def _delete_path_tree(path: Path | None) -> None:
     if path is None:
         return
     shutil.rmtree(path, ignore_errors=True)
+
+
+def _revoke_job_task(job: Job) -> tuple[bool, str | None]:
+    if not job.celery_task_id:
+        return True, None
+    try:
+        celery_app.control.revoke(job.celery_task_id, terminate=True, signal="SIGTERM", reply=True, timeout=5)
+        return True, None
+    except Exception as exc:
+        return False, str(exc)
+
+
+def _request_job_cancellation(session, job: Job, *, reason: str) -> bool:
+    if job.status in TERMINAL_JOB_STATUSES:
+        return False
+
+    previous_phase = job.phase
+    job.cancel_requested = True
+    job.status = "cancelled"
+    job.phase = "cancelled"
+    job.finished_at = utcnow()
+    add_event(
+        session,
+        job_id=job.id,
+        kind="job.cancel_requested",
+        phase=previous_phase,
+        title="Cancelacion solicitada",
+        message=reason,
+    )
+    revoked, error = _revoke_job_task(job)
+    if not revoked:
+        add_event(
+            session,
+            job_id=job.id,
+            kind="job.cancel_revoke_failed",
+            phase=previous_phase,
+            title="No se pudo revocar la tarea Celery",
+            message=error or "Error desconocido al revocar la tarea.",
+            severity="warning",
+        )
+    add_event(
+        session,
+        job_id=job.id,
+        kind="job.cancelled",
+        phase="cancelled",
+        title="Job cancelado",
+        message="La operacion fue marcada como cancelada antes de permitir eliminacion.",
+    )
+    return True
 
 
 def _extract_codex_summary_points(codex_summary: str | None) -> list[str]:
@@ -950,13 +1181,30 @@ def delete_project(project_id: str) -> dict[str, Any]:
         jobs = session.scalars(select(Job).where(Job.project_id == project_id).order_by(Job.created_at.desc())).all()
         cleanup_paths.add(_project_results_dir(project.name))
 
-        for job in jobs:
-            if job.celery_task_id and job.status in {"queued", "running", "cancelling"}:
-                try:
-                    celery_app.control.revoke(job.celery_task_id, terminate=True)
-                except Exception:
-                    pass
+        active_jobs = [job for job in jobs if job.status in ACTIVE_JOB_STATUSES]
+        if active_jobs:
+            cancelled_job_ids: list[str] = []
+            for job in active_jobs:
+                if _request_job_cancellation(
+                    session,
+                    job,
+                    reason="Se solicito eliminar el proyecto; primero se cancela el job activo para evitar tareas huerfanas.",
+                ):
+                    cancelled_job_ids.append(job.id)
+            session.flush()
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "detail": {
+                    "reason": "project_has_active_jobs",
+                    "message": "El proyecto tiene jobs activos. Se solicito su cancelacion; espera unos segundos y vuelve a eliminar.",
+                    "active_job_ids": [job.id for job in active_jobs],
+                    "cancelled_job_ids": cancelled_job_ids,
+                    }
+                },
+            )
 
+        for job in jobs:
             deleted_job_ids.append(job.id)
             if job.results_path:
                 cleanup_paths.add(Path(job.results_path))
@@ -1090,43 +1338,15 @@ def cancel_job(job_id: str) -> dict[str, Any]:
         job = session.get(Job, job_id)
         if not job:
             raise HTTPException(status_code=404, detail="job_not_found")
-        if job.status in {"completed", "failed", "cancelled"}:
+        if job.status in TERMINAL_JOB_STATUSES:
             return {"job": serialize_job(job)}
 
-        previous_phase = job.phase
-        job.cancel_requested = True
-        job.status = "cancelled"
-        job.phase = "cancelled"
-        job.finished_at = utcnow()
-        add_event(
+        _request_job_cancellation(
             session,
-            job_id=job.id,
-            kind="job.cancel_requested",
-            phase=previous_phase,
-            title="Cancelacion solicitada",
-            message="Se solicito detener el job y revocar la tarea en ejecucion.",
+            job,
+            reason="Se solicito detener el job y revocar la tarea en ejecucion.",
         )
-        if job.celery_task_id:
-            try:
-                celery_app.control.revoke(job.celery_task_id, terminate=True, signal="SIGTERM")
-            except Exception as exc:
-                add_event(
-                    session,
-                    job_id=job.id,
-                    kind="job.cancel_revoke_failed",
-                    phase=previous_phase,
-                    title="No se pudo revocar la tarea Celery",
-                    message=str(exc),
-                    severity="warning",
-                )
-        add_event(
-            session,
-            job_id=job.id,
-            kind="job.cancelled",
-            phase="cancelled",
-            title="Job cancelado",
-            message="La operacion fue marcada como cancelada desde la UI.",
-        )
+        session.flush()
         return {"job": serialize_job(job)}
 
 
@@ -1338,9 +1558,9 @@ def create_firmware_artifact_review_job(job_id: str, payload: EmbeddedArtifactRe
 
 
 @app.get("/api/v1/jobs/{job_id}/report")
-def get_job_report(job_id: str, compact: bool = True) -> Any:
+def get_job_report(job_id: str, compact: bool = True, presentation_filters: bool = False) -> Any:
     job = _get_job(job_id)
-    if compact:
+    if compact and not presentation_filters:
         payload = _load_cached_compact_payload(
             job.final_report_path,
             cache_filename="report.compact.json",
@@ -1351,15 +1571,17 @@ def get_job_report(job_id: str, compact: bool = True) -> Any:
     payload = load_json_file(job.final_report_path)
     if not payload:
         payload = _build_fallback_report(job)
+    if presentation_filters and isinstance(payload, dict):
+        payload = _apply_presentation_filters_to_payload(payload, RUNTIME)
     if compact and isinstance(payload, dict):
         payload = compact_report_payload(payload)
     return JSONResponse(payload)
 
 
 @app.get("/api/v1/jobs/{job_id}/analysis")
-def get_job_analysis(job_id: str, compact: bool = True) -> Any:
+def get_job_analysis(job_id: str, compact: bool = True, presentation_filters: bool = False) -> Any:
     job = _get_job(job_id)
-    if compact:
+    if compact and not presentation_filters:
         payload = _load_cached_compact_payload(
             job.final_analysis_path,
             cache_filename="analysis.compact.json",
@@ -1373,6 +1595,8 @@ def get_job_analysis(job_id: str, compact: bool = True) -> Any:
         payload = report.get("analysis", {}) if report else {}
     if not payload:
         payload = _build_fallback_analysis(job)
+    if presentation_filters and isinstance(payload, dict):
+        payload = _apply_presentation_filters_to_payload(payload, RUNTIME)
     if compact and isinstance(payload, dict):
         payload = compact_analysis_payload(payload)
     return JSONResponse(payload)
@@ -1419,6 +1643,7 @@ def get_job_observable_bucket(
     view: str = "cleaned",
     limit: int = 100,
     offset: int = 0,
+    presentation_filters: bool = False,
 ) -> dict[str, Any]:
     normalized_bucket = bucket.strip().lower()
     normalized_view = view.strip().lower()
@@ -1453,9 +1678,21 @@ def get_job_observable_bucket(
             view=normalized_view,
             limit=safe_limit,
             offset=safe_offset,
+            presentation_filters=presentation_filters,
+            config=RUNTIME,
         )
     else:
-        items, total = _read_jsonl_window(source_path, limit=safe_limit, offset=safe_offset)
+        if presentation_filters and normalized_view == "cleaned":
+            items, total, _ = _read_jsonl_filtered_window(
+                source_path,
+                bucket=normalized_bucket,
+                report=report,
+                config=RUNTIME,
+                limit=safe_limit,
+                offset=safe_offset,
+            )
+        else:
+            items, total = _read_jsonl_window(source_path, limit=safe_limit, offset=safe_offset)
     items = [_trim_observable_item_snippets(_hydrate_observable_item_paths(item, results_root)) for item in items]
 
     return {
@@ -1476,6 +1713,24 @@ def delete_job(job_id: str) -> dict[str, Any]:
         job = session.get(Job, job_id)
         if not job:
             raise HTTPException(status_code=404, detail="job_not_found")
+        if job.status in ACTIVE_JOB_STATUSES:
+            _request_job_cancellation(
+                session,
+                job,
+                reason="Se solicito eliminar el job; primero se cancela para evitar procesos huerfanos.",
+            )
+            session.flush()
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "detail": {
+                    "reason": "job_cancel_required_before_delete",
+                    "message": "El job estaba activo. Se solicito su cancelacion; espera unos segundos y vuelve a eliminar.",
+                    "job_id": job.id,
+                    "status": job.status,
+                    }
+                },
+            )
         results_path = job.results_path
         storage_path = job.storage_path
         session.delete(job)

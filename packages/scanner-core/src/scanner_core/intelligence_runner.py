@@ -405,6 +405,16 @@ PRESERVED_PUBLIC_TEST_HOSTS = {
     "vastsynthesizer.appspot.com",
 }
 
+PRESERVED_OPERATIONAL_PUBLIC_HOSTS = {
+    "storage.googleapis.com",
+}
+
+PRESERVED_OPERATIONAL_PUBLIC_SUFFIXES = (
+    ".amazonaws.com",
+    ".appspot.com",
+    ".googleapis.com",
+)
+
 PLACEHOLDER_DOMAINS = {
     "com.example.app",
     "example.com",
@@ -992,16 +1002,14 @@ def _observable_source_filter_reason(
         return ""
     path = _normalize_source_path_text(_observable_source_path(item))
     secret_kind = str(item.get("secret_kind") or item.get("kind") or "").lower()
-    if bool(item.get("operational_correlation")):
-        return ""
-    if bucket == "secrets" and secret_kind in SENSITIVE_SECRET_KINDS:
-        return ""
-    if bucket == "secrets" and secret_kind not in PUBLIC_CERT_SECRET_KINDS:
-        return ""
 
     hard_path_markers = tuple(policy.get("hard_path_markers") or ())
     if any(marker in path for marker in hard_path_markers):
         if bucket == "secrets":
+            if secret_kind in SENSITIVE_SECRET_KINDS:
+                return ""
+            if secret_kind not in PUBLIC_CERT_SECRET_KINDS:
+                return ""
             return "platform_public_certificate_store"
         return "platform_reference_artifact"
 
@@ -1011,6 +1019,13 @@ def _observable_source_filter_reason(
 
     if bucket in {"domains", "urls", "endpoints"} and _observable_is_certificate_reference(item, path):
         return "platform_public_certificate_store"
+
+    if bool(item.get("operational_correlation")):
+        return ""
+    if bucket == "secrets" and secret_kind in SENSITIVE_SECRET_KINDS:
+        return ""
+    if bucket == "secrets" and secret_kind not in PUBLIC_CERT_SECRET_KINDS:
+        return ""
 
     if bucket in {"domains", "urls", "endpoints"} and _source_is_reference_artifact(path, policy):
         return "library_or_api_reference_artifact"
@@ -1231,6 +1246,16 @@ def _observable_builtin_cleaning_reason(bucket_name: str, item: dict[str, Any]) 
         return "platform_namespace"
     if host in DOCUMENTATION_REFERENCE_HOSTS or any(marker in lowered for marker in DOCUMENTATION_VALUE_MARKERS):
         return "documentation_reference"
+    if bucket_name == "domains" and any(marker in haystack for marker in OAUTH_SCOPE_MARKERS):
+        return "documentation_reference"
+    if bucket_name == "domains" and host in {
+        "firebase-settings.crashlytics.com",
+        "firebaseinstallations.googleapis.com",
+        "firebaseremoteconfig.googleapis.com",
+        "firebaseremoteconfigrealtime.googleapis.com",
+        "www.googleapis.com",
+    }:
+        return "sdk_reference"
     if host in DEMO_MEDIA_HOSTS or any(marker in lowered or marker in haystack for marker in DEMO_MEDIA_VALUE_MARKERS):
         return "demo_media_reference"
     if bucket_name == "endpoints":
@@ -1239,34 +1264,38 @@ def _observable_builtin_cleaning_reason(bucket_name: str, item: dict[str, Any]) 
 
 
 def _observable_host_cleaning_reason(bucket_name: str, host: str, item: dict[str, Any], policy: dict[str, Any]) -> str:
-    if bool(item.get("operational_correlation")):
-        return ""
-    builtin_reason = _observable_builtin_cleaning_reason(bucket_name, item)
-    if builtin_reason:
-        return builtin_reason
     normalized_host = str(host or "").strip().lower().rstrip(".")
     if not normalized_host:
+        return ""
+    if bool(item.get("operational_correlation")) and (
+        normalized_host in PRESERVED_OPERATIONAL_PUBLIC_HOSTS
+        or normalized_host.endswith(PRESERVED_OPERATIONAL_PUBLIC_SUFFIXES)
+    ):
         return ""
     if normalized_host in set(policy.get("ignore_exact_domains") or set()):
         return "configured_exact_domain"
     for pattern in list(policy.get("compiled_ignore_domain_patterns") or []):
         if pattern.search(normalized_host):
             return "configured_domain_pattern"
-    return ""
-
-
-def _observable_value_cleaning_reason(bucket_name: str, item: dict[str, Any], policy: dict[str, Any]) -> str:
     if bool(item.get("operational_correlation")):
         return ""
     builtin_reason = _observable_builtin_cleaning_reason(bucket_name, item)
     if builtin_reason:
         return builtin_reason
+    return ""
+
+
+def _observable_value_cleaning_reason(bucket_name: str, item: dict[str, Any], policy: dict[str, Any]) -> str:
     value = _observable_value(item)
-    if not value:
+    if value:
+        for pattern in list(policy.get("compiled_ignore_value_patterns") or []):
+            if pattern.search(value):
+                return "configured_value_pattern"
+    if bool(item.get("operational_correlation")):
         return ""
-    for pattern in list(policy.get("compiled_ignore_value_patterns") or []):
-        if pattern.search(value):
-            return "configured_value_pattern"
+    builtin_reason = _observable_builtin_cleaning_reason(bucket_name, item)
+    if builtin_reason:
+        return builtin_reason
     return ""
 
 

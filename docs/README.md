@@ -36,3 +36,4 @@
 - `lanes/apk.md`
 - `lanes/firmware.md`
 - `lanes/elf.md`
+- `lanes/msix.md`

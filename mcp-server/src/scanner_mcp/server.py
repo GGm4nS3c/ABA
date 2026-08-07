@@ -4,6 +4,7 @@ import base64
 import binascii
 import hashlib
 import html
+import io
 import ipaddress
 import json
 import mimetypes
@@ -15,6 +16,7 @@ import tarfile
 import tempfile
 import unicodedata
 import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -206,7 +208,10 @@ SECRET_SCAN_SENSITIVE_EXTENSIONS = (
     | FIRMWARE_KEYSTORE_EXTENSIONS
     | {".conf", ".cfg", ".env", ".ini", ".key", ".plist", ".properties", ".prop", ".rc"}
 )
-SECRET_SCAN_ARCHIVE_EXTENSIONS = {".apk", ".apex", ".jar", ".tar", ".tgz", ".zip"}
+SECRET_SCAN_ARCHIVE_EXTENSIONS = {
+    ".apk", ".apex", ".jar", ".tar", ".tgz", ".zip",
+    ".msix", ".appx", ".msixbundle", ".appxbundle",
+}
 SECRET_SCAN_ARCHIVE_NAMES = {"payload.bin"}
 SECRET_SCAN_CONTAINER_MARKERS = {
     "android-ota",
@@ -222,7 +227,13 @@ SECRET_SCAN_CONTAINER_MARKERS = {
 SECRET_SCAN_MIN_BINARY_STRING_LENGTH = 6
 SECRET_SCAN_MAX_TEXT_BYTES = 16 * 1024 * 1024
 FLOSS_DIRECT_MAX_FILE_BYTES = 0x1000000
-BINARY_DIRECT_TOOL_CONTAINER_TYPES = {"msi"}
+BINARY_DIRECT_TOOL_CONTAINER_TYPES = {"msi", "msix", "appx", "msixbundle", "appxbundle"}
+WINDOWS_PACKAGE_TYPES = {"msix", "appx", "msixbundle", "appxbundle"}
+MAX_WINDOWS_PACKAGE_PE_ANALYSES = 12
+MAX_WINDOWS_PACKAGE_DEEP_PE_ANALYSES = 4
+MAX_WINDOWS_PACKAGE_METADATA_BYTES = 4 * 1024 * 1024
+MAX_WINDOWS_PACKAGE_SIGNATURE_BYTES = 16 * 1024 * 1024
+MAX_WINDOWS_PACKAGE_PE_BYTES = 32 * 1024 * 1024
 FIRMWARE_BOOT_IMAGE_NAMES = {"boot.img", "init_boot.img", "vendor_boot.img"}
 ANDROID_OTA_MARKER_NAMES = {
     "payload.bin",
@@ -384,6 +395,10 @@ MATERIALIZATION_CONTAINER_TYPE_BY_SUFFIX = {
     ".cab": "cab",
     ".jar": "zip",
     ".msi": "msi",
+    ".msix": "zip",
+    ".appx": "zip",
+    ".msixbundle": "zip",
+    ".appxbundle": "zip",
     ".tar": "tar",
     ".tgz": "tar",
     ".zip": "zip",
@@ -711,6 +726,8 @@ def _infer_binary_artifact_type(sample: Path) -> str:
         return "dll"
     if suffix == ".msi":
         return "msi"
+    if suffix in {".msix", ".appx", ".msixbundle", ".appxbundle"}:
+        return suffix.lstrip(".")
     return "exe"
 
 
@@ -946,54 +963,104 @@ def _rewrite_persisted_analysis_paths(report: dict[str, Any], persisted_artifact
             except Exception:
                 continue
     report["embedded_artifact_catalog"] = _build_embedded_artifact_catalog(report)
-    materialization = _run_materialization_phase(
-        persisted_dir,
-        artifact_type=artifact_type,
-        report=report,
-    )
-    report["readable_material_registry"] = materialization["readable_material_registry"]
-    report["materialization_coverage"] = materialization["materialization_coverage"]
-    secret_scan = _run_exhaustive_secret_scan(
-        persisted_dir,
-        artifact_type=artifact_type,
-        report=report,
-    )
-    report["file_inventory"] = secret_scan["file_inventory"]
-    report["secret_scan_layers_run"] = secret_scan["secret_scan_layers_run"]
-    report["secret_scan_coverage"] = secret_scan["secret_scan_coverage"]
-    report["secret_scan_summary"] = secret_scan["secret_scan_summary"]
-    report["blocked_items"] = secret_scan["blocked_items"]
-    report["high_value_secret_files"] = secret_scan["high_value_secret_files"]
     findings = report.setdefault("findings", {})
-    findings["domains"] = _filter_noise_value_findings(
-        _merge_value_findings(findings.get("domains", []), secret_scan["findings"].get("domains", []))
-    )
-    findings["urls"] = _filter_noise_value_findings(
-        _merge_value_findings(findings.get("urls", []), secret_scan["findings"].get("urls", []))
-    )
-    findings["repo_urls"] = _merge_value_findings(
-        findings.get("repo_urls", []),
-        secret_scan["findings"].get("repo_urls", []),
-    )
-    findings["endpoints"] = _filter_noise_value_findings(
-        _merge_value_findings(
-            findings.get("endpoints", []),
-            findings.get("api_endpoints", []),
-            secret_scan["findings"].get("endpoints", []),
-            secret_scan["findings"].get("api_endpoints", []),
+
+    if _post_persist_materialization_enabled(artifact_type):
+        materialization = _run_materialization_phase(
+            persisted_dir,
+            artifact_type=artifact_type,
+            report=report,
         )
-    )
-    findings["api_endpoints"] = _filter_noise_value_findings(
-        _merge_value_findings(findings.get("api_endpoints", []), secret_scan["findings"].get("api_endpoints", []))
-    )
-    findings["candidate_secrets"] = _merge_candidate_secret_findings(
-        findings.get("candidate_secrets", []),
-        secret_scan["findings"].get("candidate_secrets", []),
-    )
-    findings["ips"] = _merge_value_findings(
-        findings.get("ips", []),
-        secret_scan["findings"].get("ips", []),
-    )
+        report["readable_material_registry"] = materialization["readable_material_registry"]
+        report["materialization_coverage"] = materialization["materialization_coverage"]
+    else:
+        report["readable_material_registry"] = []
+        report["materialization_coverage"] = {
+            "total_entries": 0,
+            "materialized_entries": 0,
+            "blocked_entries": 0,
+            "error_entries": 0,
+            "total_files": 0,
+            "materialized_files": 0,
+            "blocked_files": 0,
+            "error_files": 0,
+            "uncovered_files": 0,
+            "by_material_type": {},
+            "by_parser_tool": {},
+            "total_extracted_bytes": 0,
+            "skipped": True,
+            "skipped_reason": f"post_persist_materialization_disabled_for_{artifact_type}",
+        }
+
+    if _post_persist_secret_rescan_enabled(artifact_type):
+        secret_scan = _run_exhaustive_secret_scan(
+            persisted_dir,
+            artifact_type=artifact_type,
+            report=report,
+        )
+        report["file_inventory"] = secret_scan["file_inventory"]
+        report["secret_scan_layers_run"] = secret_scan["secret_scan_layers_run"]
+        report["secret_scan_coverage"] = secret_scan["secret_scan_coverage"]
+        report["secret_scan_summary"] = secret_scan["secret_scan_summary"]
+        report["blocked_items"] = secret_scan["blocked_items"]
+        report["high_value_secret_files"] = secret_scan["high_value_secret_files"]
+        findings["domains"] = _filter_noise_value_findings(
+            _merge_value_findings(findings.get("domains", []), secret_scan["findings"].get("domains", []))
+        )
+        findings["urls"] = _filter_noise_value_findings(
+            _merge_value_findings(findings.get("urls", []), secret_scan["findings"].get("urls", []))
+        )
+        findings["repo_urls"] = _merge_value_findings(
+            findings.get("repo_urls", []),
+            secret_scan["findings"].get("repo_urls", []),
+        )
+        findings["endpoints"] = _filter_noise_value_findings(
+            _merge_value_findings(
+                findings.get("endpoints", []),
+                findings.get("api_endpoints", []),
+                secret_scan["findings"].get("endpoints", []),
+                secret_scan["findings"].get("api_endpoints", []),
+            )
+        )
+        findings["api_endpoints"] = _filter_noise_value_findings(
+            _merge_value_findings(findings.get("api_endpoints", []), secret_scan["findings"].get("api_endpoints", []))
+        )
+        findings["candidate_secrets"] = _merge_candidate_secret_findings(
+            findings.get("candidate_secrets", []),
+            secret_scan["findings"].get("candidate_secrets", []),
+        )
+        findings["ips"] = _merge_value_findings(
+            findings.get("ips", []),
+            secret_scan["findings"].get("ips", []),
+        )
+    else:
+        report["file_inventory"] = list(report.get("file_inventory") or [])
+        report["secret_scan_layers_run"] = list(report.get("secret_scan_layers_run") or [])
+        report["secret_scan_coverage"] = report.get("secret_scan_coverage") or {
+            "total_files": 0,
+            "analyzed_files": 0,
+            "blocked_files": 0,
+            "error_files": 0,
+            "skipped_files": 0,
+            "uncovered_files": 0,
+            "by_layer": {},
+            "by_kind": {},
+            "skipped": True,
+            "skipped_reason": f"post_persist_secret_rescan_disabled_for_{artifact_type}",
+        }
+        report["secret_scan_summary"] = report.get("secret_scan_summary") or {
+            "candidate_secrets_count": len(findings.get("candidate_secrets", []) or []),
+            "files_with_candidate_secrets": 0,
+            "blocked_items_count": 0,
+            "high_value_secret_files_count": len(report.get("cert_keystore_inventory", []) or []),
+            "skipped": True,
+            "skipped_reason": f"post_persist_secret_rescan_disabled_for_{artifact_type}",
+        }
+        report["blocked_items"] = list(report.get("blocked_items") or [])
+        report["high_value_secret_files"] = list(report.get("high_value_secret_files") or [])
+
+    _normalize_endpoints_contract(report)
+    findings = report.setdefault("findings", {})
     summary = report.setdefault("summary", {})
     summary["domains_count"] = len(findings.get("domains", []))
     summary["ips_count"] = len(findings.get("ips", []))
@@ -1003,7 +1070,6 @@ def _rewrite_persisted_analysis_paths(report: dict[str, Any], persisted_artifact
     summary["candidate_secrets_count"] = len(findings.get("candidate_secrets", []))
     summary["secret_scan_blocked_items_count"] = len(report.get("blocked_items", []))
     summary["secret_scan_high_value_files_count"] = len(report.get("high_value_secret_files", []))
-    _normalize_endpoints_contract(report)
     artifacts.update(_persist_observable_raw_outputs(persisted_dir, report))
     observables = _build_observable_inventory(report)
     report["observable_inventory"] = observables["observable_inventory"]
@@ -4608,6 +4674,43 @@ def _load_materialization_policy() -> dict[str, Any]:
     return dict(loaded["config"])
 
 
+def _artifact_type_allowed_by_policy(policy: dict[str, Any], key: str, artifact_type: str, *, default: bool) -> bool:
+    configured = policy.get(key)
+    if configured is None:
+        return default
+    if isinstance(configured, str):
+        configured_values = {configured.strip().lower()}
+    else:
+        try:
+            configured_values = {str(item).strip().lower() for item in configured if str(item).strip()}
+        except TypeError:
+            return default
+    if "*" in configured_values or "all" in configured_values:
+        return True
+    normalized = normalize_artifact_type(artifact_type)
+    return normalized in configured_values
+
+
+def _post_persist_materialization_enabled(artifact_type: str) -> bool:
+    policy = _load_materialization_policy()
+    return _artifact_type_allowed_by_policy(
+        policy,
+        "post_persist_artifact_types",
+        artifact_type,
+        default=normalize_artifact_type(artifact_type) != "apk",
+    )
+
+
+def _post_persist_secret_rescan_enabled(artifact_type: str) -> bool:
+    policy = _load_secret_scan_policy()
+    return _artifact_type_allowed_by_policy(
+        policy,
+        "post_persist_rescan_artifact_types",
+        artifact_type,
+        default=normalize_artifact_type(artifact_type) != "apk",
+    )
+
+
 def _load_intelligence_policy() -> dict[str, Any]:
     loaded = load_platform_intelligence_config(PLATFORM_LOCAL_CONFIG_PATH)
     return dict(loaded["config"])
@@ -5491,12 +5594,17 @@ def _extract_zip_materialized(
 ) -> tuple[list[tuple[str, Path]], int, str | None]:
     extracted: list[tuple[str, Path]] = []
     consumed = 0
+    unsafe_members = 0
+    resolved_output_dir = output_dir.resolve()
     try:
         with zipfile.ZipFile(archive_path) as archive:
             if any(info.flag_bits & 0x1 for info in archive.infolist()):
                 return [], 0, "encrypted_archive"
             for info in archive.infolist():
                 if info.is_dir():
+                    continue
+                if not _zip_member_safe(info.filename) or _zip_info_is_symlink(info):
+                    unsafe_members += 1
                     continue
                 if _materialization_member_is_ignored(info.filename):
                     continue
@@ -5506,7 +5614,10 @@ def _extract_zip_materialized(
                     continue
                 if consumed + info.file_size > remaining_budget:
                     return extracted, consumed, "materialization_budget_exhausted"
-                target = output_dir / info.filename
+                target = (output_dir / info.filename).resolve()
+                if not _is_relative_to(target, resolved_output_dir):
+                    unsafe_members += 1
+                    continue
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(info) as src, target.open("wb") as dst:
                     written = _copy_fileobj_limited(src, dst, info.file_size)
@@ -5514,6 +5625,8 @@ def _extract_zip_materialized(
                 extracted.append((info.filename, target))
     except (zipfile.BadZipFile, RuntimeError, OSError, EOFError) as exc:
         return extracted, consumed, f"zip_extract_failed:{exc}"
+    if unsafe_members:
+        return extracted, consumed, f"unsafe_archive_members_skipped:{unsafe_members}"
     return extracted, consumed, None
 
 
@@ -8466,6 +8579,389 @@ def elf_static_analysis(sample_path: str, project_name: str) -> dict[str, Any]:
         }
 
 
+def _xml_local_name(tag: str) -> str:
+    return str(tag or "").rsplit("}", 1)[-1]
+
+
+def _xml_namespace(tag: str) -> str:
+    value = str(tag or "")
+    if value.startswith("{") and "}" in value:
+        return value[1:].split("}", 1)[0]
+    return ""
+
+
+def _xml_text(element: ET.Element | None) -> str:
+    return " ".join(part.strip() for part in element.itertext() if part.strip()) if element is not None else ""
+
+
+def _parse_windows_package_manifest(payload: bytes, member_name: str) -> dict[str, Any]:
+    root = ET.fromstring(payload)
+    root_kind = _xml_local_name(root.tag).lower()
+    manifest_kind = "bundle" if root_kind == "bundle" or "bundlemanifest" in member_name.lower() else "package"
+    identity_element = next((item for item in root.iter() if _xml_local_name(item.tag) == "Identity"), None)
+    identity = dict(identity_element.attrib) if identity_element is not None else {}
+
+    properties: dict[str, str] = {}
+    properties_element = next((item for item in root.iter() if _xml_local_name(item.tag) == "Properties"), None)
+    if properties_element is not None:
+        for child in properties_element:
+            value = _xml_text(child)
+            if value:
+                properties[_xml_local_name(child.tag)] = value
+
+    capabilities: list[dict[str, str]] = []
+    for item in root.iter():
+        local_name = _xml_local_name(item.tag)
+        if not local_name.endswith("Capability"):
+            continue
+        name = str(item.attrib.get("Name") or item.attrib.get("name") or "").strip()
+        if not name:
+            continue
+        namespace = _xml_namespace(item.tag)
+        capabilities.append(
+            {
+                "kind": local_name,
+                "name": name,
+                "namespace": namespace,
+                "restricted": "restrictedcapabilities" in namespace.lower() or name == "runFullTrust",
+            }
+        )
+
+    dependencies: list[dict[str, str]] = []
+    for item in root.iter():
+        if _xml_local_name(item.tag) not in {"PackageDependency", "MainPackageDependency", "TargetDeviceFamily"}:
+            continue
+        dependencies.append({"kind": _xml_local_name(item.tag), **{str(key): str(value) for key, value in item.attrib.items()}})
+
+    applications: list[dict[str, Any]] = []
+    for item in root.iter():
+        if _xml_local_name(item.tag) != "Application":
+            continue
+        extensions: list[dict[str, Any]] = []
+        execution_aliases: list[str] = []
+        for child in item.iter():
+            local_name = _xml_local_name(child.tag)
+            if local_name == "Extension":
+                extensions.append({str(key): str(value) for key, value in child.attrib.items()})
+            elif local_name == "ExecutionAlias":
+                alias = str(child.attrib.get("Alias") or "").strip()
+                if alias:
+                    execution_aliases.append(alias)
+        applications.append(
+            {
+                **{str(key): str(value) for key, value in item.attrib.items()},
+                "extensions": extensions,
+                "execution_aliases": sorted(set(execution_aliases)),
+            }
+        )
+
+    bundle_packages: list[dict[str, str]] = []
+    if manifest_kind == "bundle":
+        for item in root.iter():
+            if _xml_local_name(item.tag) == "Package":
+                bundle_packages.append({str(key): str(value) for key, value in item.attrib.items()})
+
+    full_trust_indicators: set[str] = set()
+    for capability in capabilities:
+        if capability["name"] == "runFullTrust":
+            full_trust_indicators.add("capability:runFullTrust")
+    for application in applications:
+        entry_point = str(application.get("EntryPoint") or "")
+        if "fulltrust" in entry_point.lower():
+            full_trust_indicators.add(f"entry_point:{entry_point}")
+        for extension in application.get("extensions", []):
+            category = str(extension.get("Category") or "")
+            if "fulltrust" in category.lower():
+                full_trust_indicators.add(f"extension:{category}")
+
+    return {
+        "member_name": member_name,
+        "manifest_kind": manifest_kind,
+        "identity": identity,
+        "properties": properties,
+        "capabilities": capabilities,
+        "dependencies": dependencies,
+        "applications": applications,
+        "bundle_packages": bundle_packages,
+        "full_trust_requested": bool(full_trust_indicators),
+        "full_trust_indicators": sorted(full_trust_indicators),
+    }
+
+
+def _parse_appx_block_map(payload: bytes, member_name: str) -> dict[str, Any]:
+    root = ET.fromstring(payload)
+    files = [item for item in root.iter() if _xml_local_name(item.tag) == "File"]
+    blocks = [item for item in root.iter() if _xml_local_name(item.tag) == "Block"]
+    return {
+        "member_name": member_name,
+        "hash_method": str(root.attrib.get("HashMethod") or ""),
+        "file_count": len(files),
+        "block_count": len(blocks),
+    }
+
+
+def _zip_member_safe(member_name: str) -> bool:
+    normalized = str(member_name or "").replace("\\", "/")
+    path = Path(normalized)
+    first_part = path.parts[0] if path.parts else ""
+    return (
+        bool(normalized)
+        and "\x00" not in normalized
+        and not path.is_absolute()
+        and ".." not in path.parts
+        and not first_part.endswith(":")
+    )
+
+
+def _zip_info_is_symlink(info: zipfile.ZipInfo) -> bool:
+    return ((info.external_attr >> 16) & 0o170000) == 0o120000
+
+
+def _write_zip_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, destination: Path) -> None:
+    if not _zip_member_safe(info.filename) or _zip_info_is_symlink(info):
+        raise ValueError(f"unsafe_zip_member:{info.filename}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with archive.open(info) as source, destination.open("wb") as target:
+        shutil.copyfileobj(source, target, length=1024 * 1024)
+
+
+def _tool_result_brief(result: dict[str, Any]) -> dict[str, Any]:
+    detail = str(result.get("error") or result.get("stderr") or "").strip()
+    return {
+        "ok": bool(result.get("ok")),
+        "skipped": bool(result.get("skipped")),
+        "exit_code": result.get("exit_code"),
+        "reason": str(result.get("reason") or ""),
+        "error": detail[:400],
+    }
+
+
+def _analyze_appx_signature(
+    archive: zipfile.ZipFile,
+    info: zipfile.ZipInfo,
+    output_dir: Path,
+) -> dict[str, Any]:
+    raw_signature = archive.read(info)
+    cms_payload = raw_signature[4:] if raw_signature.startswith(b"PKCX") else raw_signature
+    signature_path = output_dir / "AppxSignature.p7x"
+    cms_path = output_dir / "AppxSignature.cms"
+    signature_path.parent.mkdir(parents=True, exist_ok=True)
+    signature_path.write_bytes(raw_signature)
+    cms_path.write_bytes(cms_payload)
+    command = [
+        _tool_command("openssl"),
+        "pkcs7",
+        "-inform",
+        "DER",
+        "-in",
+        str(cms_path),
+        "-print_certs",
+        "-noout",
+    ]
+    result = _run_optional_tool("openssl", command, timeout=60)
+    certificate_lines = [
+        line.strip()
+        for line in str(result.get("stdout") or "").splitlines()
+        if line.strip().lower().startswith(("subject=", "issuer="))
+    ]
+    return {
+        "member_name": info.filename,
+        "present": True,
+        "format_magic": "PKCX" if raw_signature.startswith(b"PKCX") else "PKCS7_DER_OR_UNKNOWN",
+        "sha256": hashlib.sha256(raw_signature).hexdigest(),
+        "size": len(raw_signature),
+        "certificate_parse_status": "parsed" if result.get("ok") else "unparsed",
+        "certificates": certificate_lines,
+        "cryptographic_verification": "not_performed",
+        "limitation": "Se extrajo metadata PKCS#7, pero no se valido la cadena ni la integridad completa del BlockMap.",
+        "tool_result": _tool_result_brief(result),
+        "signature_path": str(signature_path),
+        "cms_path": str(cms_path),
+    }
+
+
+def _windows_package_pe_inventory(
+    archive: zipfile.ZipFile,
+    infos: list[zipfile.ZipInfo],
+    manifests: list[dict[str, Any]],
+    output_dir: Path,
+) -> list[dict[str, Any]]:
+    preferred_executables = {
+        str(application.get("Executable") or "").replace("\\", "/").lower()
+        for manifest in manifests
+        for application in manifest.get("applications", [])
+        if str(application.get("Executable") or "").strip()
+    }
+    pe_infos = [
+        info
+        for info in infos
+        if not info.is_dir()
+        and _zip_member_safe(info.filename)
+        and not _zip_info_is_symlink(info)
+        and Path(info.filename.replace("\\", "/")).suffix.lower() in {".exe", ".dll"}
+    ]
+    pe_infos.sort(
+        key=lambda item: (
+            0 if item.filename.replace("\\", "/").lower() in preferred_executables else 1,
+            0 if Path(item.filename.replace("\\", "/")).suffix.lower() == ".exe" else 1,
+            item.file_size,
+            item.filename.lower(),
+        )
+    )
+    inventory: list[dict[str, Any]] = []
+    rules_dir = _capa_rules_dir()
+    for index, info in enumerate(pe_infos):
+        record: dict[str, Any] = {
+            "member_name": info.filename,
+            "size": info.file_size,
+            "is_declared_application": info.filename.replace("\\", "/").lower() in preferred_executables,
+            "metadata_analyzed": False,
+            "deep_analyzed": False,
+        }
+        if info.file_size > MAX_WINDOWS_PACKAGE_PE_BYTES:
+            record["skip_reason"] = "pe_member_too_large"
+            inventory.append(record)
+            continue
+        if index >= MAX_WINDOWS_PACKAGE_PE_ANALYSES:
+            record["skip_reason"] = "pe_analysis_limit_reached"
+            inventory.append(record)
+            continue
+        member_name = Path(info.filename.replace("\\", "/")).name
+        member_dir = output_dir / f"{index + 1:02d}-{_sanitize_artifact_name(member_name, fallback='binary')}"
+        input_path = member_dir / member_name
+        _write_zip_member(archive, info, input_path)
+        record["sha256"] = _sha256(input_path)
+        record["analysis_input_path"] = str(input_path)
+        file_result = _run_optional_tool("file", [_tool_command("file"), "-b", str(input_path)], timeout=60)
+        rabin2_result = _run_optional_tool("rabin2", [_tool_command("rabin2"), "-Ij", str(input_path)], timeout=180)
+        record["file_description"] = str(file_result.get("stdout") or "").strip()[:500]
+        record["file_result"] = _tool_result_brief(file_result)
+        record["rabin2_result"] = _tool_result_brief(rabin2_result)
+        if rabin2_result.get("ok") and str(rabin2_result.get("stdout") or "").strip():
+            rabin2_path = member_dir / "rabin2-info.json"
+            rabin2_path.write_text(str(rabin2_result["stdout"]), encoding="utf-8")
+            record["rabin2_path"] = str(rabin2_path)
+        record["metadata_analyzed"] = True
+
+        if index < MAX_WINDOWS_PACKAGE_DEEP_PE_ANALYSES:
+            capa_command = [_tool_command("capa"), "-j", str(input_path)]
+            if rules_dir:
+                capa_command = [_tool_command("capa"), "-r", rules_dir, "-j", str(input_path)]
+            capa_result = _run_optional_tool("capa", capa_command, timeout=600)
+            record["capa_result"] = _tool_result_brief(capa_result)
+            if capa_result.get("ok") and str(capa_result.get("stdout") or "").strip():
+                capa_path = member_dir / "capa.json"
+                capa_path.write_text(str(capa_result["stdout"]), encoding="utf-8")
+                record["capa_path"] = str(capa_path)
+
+            if info.file_size > FLOSS_DIRECT_MAX_FILE_BYTES:
+                floss_result = _skipped_tool_result(
+                    [_tool_command("floss"), "-j", str(input_path)],
+                    "file_too_large_for_floss_direct",
+                )
+            else:
+                floss_result = _run_optional_tool(
+                    "floss",
+                    [_tool_command("floss"), "-j", str(input_path)],
+                    timeout=600,
+                )
+            record["floss_result"] = _tool_result_brief(floss_result)
+            if floss_result.get("ok") and not floss_result.get("skipped") and str(floss_result.get("stdout") or "").strip():
+                floss_path = member_dir / "floss.json"
+                floss_path.write_text(str(floss_result["stdout"]), encoding="utf-8")
+                record["floss_path"] = str(floss_path)
+            record["deep_analyzed"] = True
+        inventory.append(record)
+    return inventory
+
+
+def _analyze_windows_package(sample: Path, run_dir: Path) -> dict[str, Any]:
+    output_dir = _script_tool_outputs_root(run_dir) / "windows-package"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    analysis: dict[str, Any] = {
+        "format": sample.suffix.lower().lstrip("."),
+        "status": "success",
+        "manifests": [],
+        "block_maps": [],
+        "signatures": [],
+        "embedded_packages": [],
+        "pe_inventory": [],
+        "warnings": [],
+    }
+    if not zipfile.is_zipfile(sample):
+        analysis["status"] = "error"
+        analysis["warnings"].append("El archivo no es un contenedor ZIP MSIX/AppX valido.")
+        return analysis
+    try:
+        with zipfile.ZipFile(sample) as archive:
+            infos = archive.infolist()
+            for info in infos:
+                if not _zip_member_safe(info.filename) or _zip_info_is_symlink(info):
+                    analysis["warnings"].append(f"unsafe_package_member_skipped:{info.filename}")
+                    continue
+                normalized = info.filename.replace("\\", "/").strip("/").lower()
+                if normalized in {"appxmanifest.xml", "appxmetadata/appxbundlemanifest.xml"}:
+                    if info.file_size > MAX_WINDOWS_PACKAGE_METADATA_BYTES:
+                        analysis["warnings"].append(f"manifest_too_large:{info.filename}:{info.file_size}")
+                        continue
+                    try:
+                        manifest = _parse_windows_package_manifest(archive.read(info), info.filename)
+                        analysis["manifests"].append(manifest)
+                        manifest_copy = output_dir / "manifests" / Path(info.filename).name
+                        manifest_copy.parent.mkdir(parents=True, exist_ok=True)
+                        manifest_copy.write_bytes(archive.read(info))
+                        manifest["extracted_path"] = str(manifest_copy)
+                    except (ET.ParseError, OSError, RuntimeError, ValueError) as exc:
+                        analysis["warnings"].append(f"manifest_parse_failed:{info.filename}:{exc}")
+                elif normalized.endswith("appxblockmap.xml"):
+                    if info.file_size > MAX_WINDOWS_PACKAGE_METADATA_BYTES:
+                        analysis["warnings"].append(f"blockmap_too_large:{info.filename}:{info.file_size}")
+                        continue
+                    try:
+                        analysis["block_maps"].append(_parse_appx_block_map(archive.read(info), info.filename))
+                    except (ET.ParseError, OSError, RuntimeError, ValueError) as exc:
+                        analysis["warnings"].append(f"blockmap_parse_failed:{info.filename}:{exc}")
+                elif normalized.endswith("appxsignature.p7x"):
+                    if info.file_size > MAX_WINDOWS_PACKAGE_SIGNATURE_BYTES:
+                        analysis["warnings"].append(f"signature_too_large:{info.filename}:{info.file_size}")
+                    else:
+                        analysis["signatures"].append(_analyze_appx_signature(archive, info, output_dir / "signature"))
+                elif Path(normalized).suffix in {".msix", ".appx", ".msixbundle", ".appxbundle"}:
+                    analysis["embedded_packages"].append(
+                        {"member_name": info.filename, "size": info.file_size, "compressed_size": info.compress_size}
+                    )
+            analysis["pe_inventory"] = _windows_package_pe_inventory(
+                archive,
+                infos,
+                analysis["manifests"],
+                output_dir / "pe",
+            )
+    except (zipfile.BadZipFile, OSError, RuntimeError, EOFError) as exc:
+        analysis["status"] = "error"
+        analysis["warnings"].append(f"windows_package_analysis_failed:{exc}")
+
+    if not analysis["manifests"]:
+        analysis["status"] = "partial_success" if analysis["status"] == "success" else analysis["status"]
+        analysis["warnings"].append("No se encontro un manifiesto AppX reconocible.")
+    elif analysis["warnings"] and analysis["status"] == "success":
+        analysis["status"] = "partial_success"
+    analysis["summary"] = {
+        "manifest_count": len(analysis["manifests"]),
+        "capabilities_count": sum(len(item.get("capabilities", [])) for item in analysis["manifests"]),
+        "applications_count": sum(len(item.get("applications", [])) for item in analysis["manifests"]),
+        "embedded_packages_count": len(analysis["embedded_packages"]),
+        "pe_count": len(analysis["pe_inventory"]),
+        "pe_metadata_analyzed_count": sum(1 for item in analysis["pe_inventory"] if item.get("metadata_analyzed")),
+        "pe_deep_analyzed_count": sum(1 for item in analysis["pe_inventory"] if item.get("deep_analyzed")),
+        "signature_present": bool(analysis["signatures"]),
+        "full_trust_requested": any(item.get("full_trust_requested") for item in analysis["manifests"]),
+    }
+    analysis_path = output_dir / "analysis.json"
+    analysis_path.write_text(json.dumps(analysis, indent=2, ensure_ascii=True), encoding="utf-8")
+    analysis["analysis_path"] = str(analysis_path)
+    return analysis
+
+
 @mcp.tool()
 def binary_smoke_test(sample_path: str, project_name: str) -> dict[str, Any]:
     """Run binary smoke tests with capa and FLOSS when the input is an executable binary."""
@@ -8483,6 +8979,17 @@ def binary_smoke_test(sample_path: str, project_name: str) -> dict[str, Any]:
         capa_report = run_dir / "capa.json"
         floss_report = run_dir / "floss.json"
         notes: list[str] = []
+        windows_package_analysis: dict[str, Any] | None = None
+        if artifact_type in WINDOWS_PACKAGE_TYPES:
+            windows_package_analysis = _analyze_windows_package(sample, run_dir)
+            package_summary = windows_package_analysis.get("summary", {}) or {}
+            notes.append(
+                "Paquete Windows inspeccionado: "
+                f"{int(package_summary.get('manifest_count') or 0)} manifiestos, "
+                f"{int(package_summary.get('pe_count') or 0)} binarios PE y "
+                f"{int(package_summary.get('capabilities_count') or 0)} capabilities."
+            )
+            notes.extend(str(item) for item in windows_package_analysis.get("warnings", [])[:20])
 
         capa_command = [_tool_command("capa"), "-j", str(sample)]
         rules_dir = _capa_rules_dir()
@@ -8518,42 +9025,65 @@ def binary_smoke_test(sample_path: str, project_name: str) -> dict[str, Any]:
                 if floss_result["ok"] and not floss_result.get("skipped"):
                     floss_report.write_text(floss_result["stdout"])
 
-        ok = capa_result["ok"] and floss_result["ok"]
+        package_ok = not windows_package_analysis or windows_package_analysis.get("status") != "error"
+        package_partial = bool(windows_package_analysis and windows_package_analysis.get("status") == "partial_success")
+        ok = capa_result["ok"] and floss_result["ok"] and package_ok
+        manifests = list((windows_package_analysis or {}).get("manifests") or [])
+        primary_manifest = manifests[0] if manifests else {}
+        package_identity = dict(primary_manifest.get("identity") or {})
+        package_properties = dict(primary_manifest.get("properties") or {})
+        app_name = str(package_properties.get("DisplayName") or package_identity.get("Name") or sample.stem)
+        if app_name.lower().startswith("ms-resource:"):
+            app_name = str(package_identity.get("Name") or sample.stem)
+        tool_names = ["capa", "floss"]
+        if windows_package_analysis:
+            tool_names = ["unzip", "file", "rabin2", "capa", "floss", "openssl"]
+        scan_errors = [
+            f"{tool_name}: {(result.get('error') or result.get('stderr') or result.get('stdout') or 'tool failed').strip()[:400]}"
+            for tool_name, result in {"capa": capa_result, "floss": floss_result}.items()
+            if not result["ok"]
+        ]
+        if windows_package_analysis and windows_package_analysis.get("status") == "error":
+            scan_errors.extend(str(item) for item in windows_package_analysis.get("warnings", [])[:10])
+        scan_status = "success" if ok and not package_partial else "partial_success"
         report = {
             "run_id": run_dir.name,
             "artifact": {
                 "path": str(sample),
                 "type": artifact_type,
                 "hashes": {"sha256": _sha256(sample)},
-                "package": None,
-                "app_name": sample.stem,
+                "package": package_identity.get("Name") or None,
+                "publisher": package_identity.get("Publisher") or None,
+                "version": package_identity.get("Version") or None,
+                "architecture": package_identity.get("ProcessorArchitecture") or None,
+                "app_name": app_name,
             },
             "scan": {
-                "status": "success" if ok else "partial_success",
+                "status": scan_status,
                 "ok": ok,
-                "tools_used": ["capa", "floss"],
+                "tools_used": tool_names,
                 "notes": notes,
-                "errors": [
-                    f"{tool_name}: {(result.get('error') or result.get('stderr') or result.get('stdout') or 'tool failed').strip()[:400]}"
-                    for tool_name, result in {"capa": capa_result, "floss": floss_result}.items()
-                    if not result["ok"]
-                ],
+                "errors": scan_errors,
             },
             "results": {
                 "capa": capa_result,
                 "floss": floss_result,
+                "windows_package": windows_package_analysis or {},
             },
+            "windows_package_analysis": windows_package_analysis or {},
             "artifacts": {
                 "run_dir": str(run_dir),
                 "input_copy_path": str(input_copy),
                 "capa": str(capa_report),
                 "floss": str(floss_report),
+                "windows_package_analysis_path": str((windows_package_analysis or {}).get("analysis_path") or ""),
             },
             "raw_results": {},
             "summary": {
                 "candidate_secrets_count": 0,
                 "vulnerabilities_count": 0,
                 "vulnerabilities_by_severity": {"high": 0, "medium": 0, "low": 0},
+                "windows_package": dict((windows_package_analysis or {}).get("summary") or {}),
             },
         }
         _apply_results_metadata(report, project_name=project_name, config=scanner_config)

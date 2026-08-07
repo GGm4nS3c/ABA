@@ -22,6 +22,9 @@ export function DeleteProjectButton({ projectId }: { projectId: string }) {
       await deleteProject(projectId);
       router.push("/projects");
       router.refresh();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "No se pudo eliminar el proyecto.");
+      router.refresh();
     } finally {
       setLoading(false);
     }

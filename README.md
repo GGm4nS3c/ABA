@@ -1,6 +1,6 @@
 # ABA Scanner Tooling
 
-Plataforma de análisis estático para APKs, firmware, ELF/binarios embebidos y artefactos relacionados. El scanner combina herramientas deterministas, reglas YAML, extracción de strings/observables, MobSF integrado en Docker y revisión semántica con Codex/IA cuando el usuario la activa.
+Plataforma de análisis estático para APKs, firmware, MSI, MSIX/AppX, ELF/binarios embebidos y artefactos relacionados. El scanner combina herramientas deterministas, reglas YAML, extracción de strings/observables, MobSF integrado en Docker y revisión semántica con Codex/IA cuando el usuario la activa.
 
 ## Mapa Rápido
 

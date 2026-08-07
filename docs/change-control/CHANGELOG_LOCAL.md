@@ -22,3 +22,14 @@ Este changelog resume cambios locales importantes. No reemplaza `git log`; agreg
 - Se configuro el remoto `https://github.com/GGm4nS3c/ABA.git` y el usuario confirmo push de `main`.
 - Se inicio el plan `2026-06-25-scanner-docker-mcp` para operar escaneos y resultados desde agentes/VS Code por API Docker.
 - Se agrego el MCP `scanner-docker`, el wrapper `bin/start-scanner-docker-mcp`, la skill `use-scanner-docker` y el comando `scripts/docker/aba-docker-wsl scan`.
+
+## 2026-07-17
+
+- Se implemento soporte estatico para `.msix`, `.appx`, `.msixbundle` y `.appxbundle`.
+- Se agrego clasificacion por manifiestos internos, materializacion ZIP segura, metadata de paquete, capabilities, full trust, firma PKCS#7 e inventario/analisis acotado de PE embebidos.
+- Se agregaron tipos de resultados dedicados, configuracion portable, aceptacion en UI/CLI, card de Results, documentacion de lane y pruebas unitarias.
+- Se separo la capa APT del worker de la instalacion de herramientas para mejorar cache y recuperacion de builds.
+- Se endurecieron descargas externas con reintentos, archivos parciales, timeout y HTTP/1.1; Syft/Grype ahora se instalan desde releases versionados.
+- Se reconstruyeron y recrearon `api`, `worker` y `web`; todos quedaron healthy.
+- Validaciones Docker: core 45/45, MCP 102/102, API 20/20 y worker 2/2.
+- No se lanzo un escaneo real; la validacion end-to-end con una muestra MSIX/AppX queda sujeta a autorizacion explicita.

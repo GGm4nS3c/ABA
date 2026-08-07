@@ -120,6 +120,18 @@ def write_persisted_readme(dest_dir: Path, report: dict[str, Any]) -> None:
                 f"- Embedded ELFs analyzed: {summary.get('embedded_elfs_analyzed', 0)}",
             ]
         )
+    elif artifact_type in {"msix", "appx", "msixbundle", "appxbundle"}:
+        package_summary = summary.get("windows_package", {}) or {}
+        extra_lines.extend(
+            [
+                "- Contenido legible: readable/materialized/",
+                "- Análisis del paquete: script-results/tool-outputs/windows-package/analysis.json",
+                f"- Manifiestos: {package_summary.get('manifest_count', 0)}",
+                f"- Capabilities: {package_summary.get('capabilities_count', 0)}",
+                f"- Binarios PE: {package_summary.get('pe_count', 0)}",
+                f"- Full trust solicitado: {bool(package_summary.get('full_trust_requested'))}",
+            ]
+        )
     readme = dest_dir / "README.md"
     readme.write_text(
         "\n".join(

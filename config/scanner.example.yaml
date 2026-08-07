@@ -12,6 +12,10 @@ result_type_dirs:
   img: IMG_Results
   ipa: IPA_Results
   msi: MSI_Results
+  msix: MSIX_Results
+  appx: APPX_Results
+  msixbundle: MSIXBundle_Results
+  appxbundle: APPXBundle_Results
   so: SO_Results
 
 supported_extensions:
@@ -23,6 +27,10 @@ supported_extensions:
     - .exe
     - .dll
     - .msi
+    - .msix
+    - .appx
+    - .msixbundle
+    - .appxbundle
   elf_static_analysis:
     - .axf
     - .bin

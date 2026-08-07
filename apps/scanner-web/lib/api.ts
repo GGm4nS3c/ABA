@@ -21,6 +21,24 @@ export function apiUrl(path: string): string {
   return `${API_BASE}${path}`;
 }
 
+async function apiErrorMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const payload = await response.json();
+    if (typeof payload?.detail === "string") {
+      return payload.detail;
+    }
+    if (typeof payload?.detail?.message === "string") {
+      return payload.detail.message;
+    }
+    if (typeof payload?.message === "string") {
+      return payload.message;
+    }
+  } catch {
+    // Fall back to the caller-provided message.
+  }
+  return fallback;
+}
+
 export async function fetchJobs(): Promise<Job[]> {
   const response = await fetch(apiUrl("/api/v1/jobs"), { cache: "no-store" });
   if (!response.ok) {
@@ -81,7 +99,7 @@ export async function fetchJobEvents(jobId: string, options?: { tail?: number })
 }
 
 export async function fetchAnalysis(jobId: string): Promise<Record<string, unknown>> {
-  const response = await fetch(apiUrl(`/api/v1/jobs/${jobId}/analysis?compact=true`), { cache: "no-store" });
+  const response = await fetch(apiUrl(`/api/v1/jobs/${jobId}/analysis?compact=true&presentation_filters=true`), { cache: "no-store" });
   if (!response.ok) {
     throw new Error("Failed to load analysis");
   }
@@ -119,7 +137,7 @@ export async function searchArtifacts(jobId: string, query: string): Promise<Art
 }
 
 export async function fetchReport(jobId: string): Promise<Record<string, unknown>> {
-  const response = await fetch(apiUrl(`/api/v1/jobs/${jobId}/report?compact=true`), { cache: "no-store" });
+  const response = await fetch(apiUrl(`/api/v1/jobs/${jobId}/report?compact=true&presentation_filters=true`), { cache: "no-store" });
   if (!response.ok) {
     throw new Error("Failed to load report");
   }
@@ -136,7 +154,8 @@ export async function fetchObservableBucket(
   const params = new URLSearchParams({
     view,
     limit: String(limit),
-    offset: String(offset)
+    offset: String(offset),
+    presentation_filters: view === "cleaned" || view === "ai_selected" || view === "ai_discarded" ? "true" : "false"
   });
   const response = await fetch(apiUrl(`/api/v1/jobs/${jobId}/observables/${bucket}?${params.toString()}`), {
     cache: "no-store"
@@ -184,7 +203,7 @@ export async function updateProject(projectId: string, values: { name?: string; 
 export async function deleteProject(projectId: string): Promise<void> {
   const response = await fetch(apiUrl(`/api/v1/projects/${projectId}`), { method: "DELETE" });
   if (!response.ok) {
-    throw new Error("Failed to delete project");
+    throw new Error(await apiErrorMessage(response, "Failed to delete project"));
   }
 }
 
@@ -314,7 +333,7 @@ export async function fetchRuntimeOverview(): Promise<RuntimeOverview> {
 export async function cancelJob(jobId: string): Promise<Job> {
   const response = await fetch(apiUrl(`/api/v1/jobs/${jobId}/cancel`), { method: "POST" });
   if (!response.ok) {
-    throw new Error("Failed to cancel job");
+    throw new Error(await apiErrorMessage(response, "Failed to cancel job"));
   }
   const payload = await response.json();
   return payload.job;
@@ -323,6 +342,6 @@ export async function cancelJob(jobId: string): Promise<Job> {
 export async function deleteJob(jobId: string): Promise<void> {
   const response = await fetch(apiUrl(`/api/v1/jobs/${jobId}`), { method: "DELETE" });
   if (!response.ok) {
-    throw new Error("Failed to delete job");
+    throw new Error(await apiErrorMessage(response, "Failed to delete job"));
   }
 }

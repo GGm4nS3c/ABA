@@ -48,7 +48,13 @@ LANE_TOOLS: dict[str, list[str]] = {
     ],
     "elf": ["file", "strings", "readelf", "objdump", "rabin2"],
     "binary": ["capa", "floss"],
+    "msix": ["unzip", "file", "rabin2", "capa", "floss", "openssl"],
+    "appx": ["unzip", "file", "rabin2", "capa", "floss", "openssl"],
+    "msixbundle": ["unzip", "file", "rabin2", "capa", "floss", "openssl"],
+    "appxbundle": ["unzip", "file", "rabin2", "capa", "floss", "openssl"],
 }
+
+WINDOWS_PACKAGE_TYPES = {"msix", "appx", "msixbundle", "appxbundle"}
 
 SENSITIVE_OR_BULK_STDOUT_TOOLS = {
     "gitleaks",
@@ -96,7 +102,7 @@ def infer_artifact_type(
         normalized_hint = normalize_artifact_type(artifact_type_hint)
         if normalized_hint in {"apk", "firmware", "elf", "binary"}:
             return normalized_hint, _lane_name_for_artifact_type(normalized_hint)
-        if normalized_hint in {"exe", "dll", "msi"}:
+        if normalized_hint in {"exe", "dll", "msi", *WINDOWS_PACKAGE_TYPES}:
             return normalized_hint, "binary_smoke_test"
 
     content_type = classify_artifact_content(path)
@@ -109,6 +115,8 @@ def infer_artifact_type(
     if content_type == "binary":
         inferred = legacy_server._infer_binary_artifact_type(path)
         return inferred, "binary_smoke_test"
+    if content_type in WINDOWS_PACKAGE_TYPES:
+        return content_type, "binary_smoke_test"
 
     soft_context = " ".join(part for part in [analysis_context, artifact_type_hint] if str(part or "").strip())
     context_type = classify_artifact_context(soft_context)
@@ -346,6 +354,10 @@ def instrument_legacy_tools(
 ) -> Iterator[None]:
     original_run = legacy_server._run
     original_run_full = legacy_server._run_full
+    original_rewrite_persisted_analysis_paths = legacy_server._rewrite_persisted_analysis_paths
+    original_run_materialization_phase = legacy_server._run_materialization_phase
+    original_run_exhaustive_secret_scan = legacy_server._run_exhaustive_secret_scan
+    original_persist_observable_raw_outputs = legacy_server._persist_observable_raw_outputs
     resolved_tool_log_config = _resolve_tool_log_config(tool_log_config)
 
     def _wrap_runner(name: str, fn):
@@ -394,13 +406,127 @@ def instrument_legacy_tools(
 
         return wrapped
 
+    def _phase_event(
+        kind: str,
+        event_phase: str,
+        title: str,
+        message: str,
+        severity: str = "info",
+        payload: dict[str, Any] | None = None,
+    ) -> None:
+        if emit_event:
+            emit_event(kind, event_phase, title, message, None, severity, payload)
+
+    def wrapped_rewrite_persisted_analysis_paths(report: dict[str, Any], persisted_artifacts: dict[str, str]) -> None:
+        persisted_dir = str((persisted_artifacts or {}).get("persisted_dir") or "")
+        _phase_event(
+            "job.phase_changed",
+            "persisted",
+            "Post-procesamiento persistido",
+            "Reescribiendo rutas y preparando artefactos derivados.",
+            payload={"persisted_dir": persisted_dir},
+        )
+        try:
+            original_rewrite_persisted_analysis_paths(report, persisted_artifacts)
+        except Exception as exc:
+            _phase_event(
+                "job.phase_failed",
+                "persisted",
+                "Falló el post-procesamiento persistido",
+                str(exc),
+                "error",
+                {"persisted_dir": persisted_dir},
+            )
+            raise
+        _phase_event(
+            "job.phase_changed",
+            "persisted",
+            "Post-procesamiento persistido finalizado",
+            "Rutas y artefactos derivados quedaron preparados.",
+            payload={"persisted_dir": persisted_dir},
+        )
+
+    def wrapped_run_materialization_phase(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        artifact_type = str(kwargs.get("artifact_type") or phase)
+        _phase_event(
+            "job.phase_changed",
+            "materialization",
+            "Materialización post-persist",
+            f"Evaluando materialización recursiva para {artifact_type}.",
+            payload={"artifact_type": artifact_type},
+        )
+        result = original_run_materialization_phase(*args, **kwargs)
+        coverage = dict(result.get("materialization_coverage") or {})
+        _phase_event(
+            "job.phase_changed",
+            "materialization",
+            "Materialización post-persist finalizada",
+            (
+                f"{int(coverage.get('materialized_files') or 0)} materializados, "
+                f"{int(coverage.get('blocked_files') or 0)} bloqueados."
+            ),
+            payload=coverage,
+        )
+        return result
+
+    def wrapped_run_exhaustive_secret_scan(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        artifact_type = str(kwargs.get("artifact_type") or phase)
+        _phase_event(
+            "job.phase_changed",
+            "observable_extraction",
+            "Escaneo post-persist de secretos",
+            f"Analizando contenido persistido para {artifact_type}.",
+            payload={"artifact_type": artifact_type},
+        )
+        result = original_run_exhaustive_secret_scan(*args, **kwargs)
+        summary = dict(result.get("secret_scan_summary") or {})
+        coverage = dict(result.get("secret_scan_coverage") or {})
+        _phase_event(
+            "job.phase_changed",
+            "observable_extraction",
+            "Escaneo post-persist de secretos finalizado",
+            (
+                f"{int(coverage.get('analyzed_files') or 0)} archivos analizados; "
+                f"{int(summary.get('candidate_secrets_count') or 0)} secretos candidatos."
+            ),
+            payload={"summary": summary, "coverage": coverage},
+        )
+        return result
+
+    def wrapped_persist_observable_raw_outputs(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        _phase_event(
+            "job.phase_changed",
+            "observable_extraction",
+            "Persistiendo observables raw",
+            "Generando JSONL por bucket.",
+        )
+        result = original_persist_observable_raw_outputs(*args, **kwargs)
+        raw_paths = result.get("observable_raw_paths") if isinstance(result, dict) else None
+        _phase_event(
+            "job.phase_changed",
+            "observable_extraction",
+            "Observables raw persistidos",
+            f"Se generaron {len(raw_paths or {})} buckets raw.",
+            payload={"observable_raw_paths": raw_paths or {}},
+        )
+        return result
+
     legacy_server._run = _wrap_runner("_run", original_run)
     legacy_server._run_full = _wrap_runner("_run_full", original_run_full)
+    if emit_event:
+        legacy_server._rewrite_persisted_analysis_paths = wrapped_rewrite_persisted_analysis_paths
+        legacy_server._run_materialization_phase = wrapped_run_materialization_phase
+        legacy_server._run_exhaustive_secret_scan = wrapped_run_exhaustive_secret_scan
+        legacy_server._persist_observable_raw_outputs = wrapped_persist_observable_raw_outputs
     try:
         yield
     finally:
         legacy_server._run = original_run
         legacy_server._run_full = original_run_full
+        legacy_server._rewrite_persisted_analysis_paths = original_rewrite_persisted_analysis_paths
+        legacy_server._run_materialization_phase = original_run_materialization_phase
+        legacy_server._run_exhaustive_secret_scan = original_run_exhaustive_secret_scan
+        legacy_server._persist_observable_raw_outputs = original_persist_observable_raw_outputs
 
 
 def run_legacy_analysis(

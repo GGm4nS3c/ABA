@@ -402,6 +402,7 @@ export default async function ObservableBucketPage({ params, searchParams }: Pag
   ]);
 
   const observableCleaningSummary = (analysis.observable_cleaning_summary ?? report.observable_cleaning_summary ?? {}) as AnyRecord;
+  const presentationFilters = (report.presentation_filters ?? analysis.presentation_filters ?? {}) as AnyRecord;
   const prefilterSummary = (analysis.prefilter_summary ?? report.prefilter_summary ?? {}) as AnyRecord;
   const aiBudgetMetrics = (analysis.ai_budget_metrics ?? report.ai_budget_metrics ?? {}) as AnyRecord;
   const cleaningBucket = lookupBucketRecord(observableCleaningSummary, bucket);
@@ -413,7 +414,7 @@ export default async function ObservableBucketPage({ params, searchParams }: Pag
     : (aiSelected.total > 0 ? aiSelected : raw);
   const usefulCount = bucket === "ips" || bucket === "secrets"
     ? (Number(reviewBucket.selected_count ?? aiSelected.total) || raw.total)
-    : (Number(cleaningBucket.cleaned_count ?? cleaned.total) || cleaned.total);
+    : cleaned.total;
   const rawCount = Number(cleaningBucket.raw_count ?? prefilterBucket.raw_count ?? raw.total) || raw.total;
   const skippedCount = Number(prefilterBucket.skipped_known_noise_count ?? skipped.total) || skipped.total;
   const sentToAiCount = Number(prefilterBucket.sent_to_ai_count ?? review.total) || review.total;
@@ -437,6 +438,11 @@ export default async function ObservableBucketPage({ params, searchParams }: Pag
         </div>
         <h1 className="mt-3 text-4xl font-semibold tracking-tight text-white">{meta.label}</h1>
         <p className="mt-3 max-w-4xl text-sm leading-6 text-slate-300">{meta.description}</p>
+        {presentationFilters.enabled ? (
+          <p className="mt-4 rounded-xl border border-cyan-400/15 bg-cyan-400/5 px-3 py-2 text-xs leading-6 text-cyan-100">
+            La vista limpia/priorizada aplica los filtros configurados actualmente. La vista raw conserva la evidencia original sin filtrar.
+          </p>
+        ) : null}
       </header>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">

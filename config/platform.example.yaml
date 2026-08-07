@@ -46,6 +46,17 @@ materialization:
   max_depth: 2
   max_file_size: 33554432
   max_total_bytes: 268435456
+  post_persist_artifact_types:
+    - firmware
+    - elf
+    - binary
+    - msi
+    - msix
+    - appx
+    - msixbundle
+    - appxbundle
+    - exe
+    - dll
   enabled_container_types:
     - zip
     - tar
@@ -66,10 +77,15 @@ intelligence:
       - endpoints
     ignore_exact_domains:
       - angular.dev
+      - aomedia.org
       - android.com
       - android.googlesource.com
+      - app-measurement.com
       - appassets.androidplatform.net
+      - bitmovin.com
       - accounts.google.com
+      - ad.doubleclick.net
+      - admob-gmats.uc.r.appspot.com
       - callstack.github.io
       - capacitorjs.com
       - cacerts.digicert.com
@@ -79,43 +95,80 @@ intelligence:
       - code.google.com
       - company.com
       - creativecommons.org
+      - crl.certigna.fr
+      - crl.comodo.net
+      - crl.comodoca.com
+      - crl.d-trust.net
+      - crl.dhimyotis.com
+      - crl.globalsign.net
+      - crl.securetrust.com
+      - crl.usertrust.com
+      - crl.xrampsecurity.com
       - crl3.digicert.com
       - crl4.digicert.com
       - crbug.com
+      - com.amazon.hardware.tv
+      - com.facebook.pages.app
+      - com.kingouser.com
+      - com.repodroid.app
+      - console.firebase.google.com
+      - context.app
+      - cydia.app
       - dashif.org
       - devstreaming-cdn.apple.com
       - dump.es
       - developer.android.com
+      - developer.apple.com
       - developer.microsoft.com
       - developer.mozilla.org
       - developers.google.com
+      - directory.d-trust.net
       - docs.partner.android.com
       - docs.expo.dev
       - docs.python.org
       - docs.rs
       - dummy.test
       - docs.swmansion.com
+      - dolby.com
+      - dq.tv
+      - dummy.com
+      - dts.com
+      - fakecarrier.app
       - en.wikipedia.org
       - eclipse.org
+      - es.es
       - example.com
       - exoplayer.dev
+      - firebase-settings.crashlytics.com
       - firebase.google.com
+      - firebaseinstallations.googleapis.com
+      - firebaseremoteconfig.googleapis.com
+      - firebaseremoteconfigrealtime.googleapis.com
       - fontawesome.com
       - fontawesome.io
       - fontello.com
       - fontforge.sf.net
       - flmvofsfttop.com
       - foo.bar.com
+      - g.co
       - git.gavinhoward.com
       - git.kernel.org
       - github.com
+      - goo.gl
+      - google-analytics.com
+      - google.com
+      - googleads.g.doubleclick.net
       - google.golang.org
       - hori.co.uk
       - html5demos.com
       - infocenter.arm.com
+      - icy.app
+      - imasdk.googleapis.com
+      - intelliscreen.app
       - ionic.io
       - issues.apache.org
       - issuetracker.google.com
+      - java.io
       - index.crates.io
       - jakarta.apache.org
       - jsperf.com
@@ -131,6 +184,7 @@ intelligence:
       - nist.gov
       - npms.io
       - no.url.provided.local
+      - ns.de
       - ns.adobe.com
       - ns.apple.com
       - ns.google.com
@@ -138,7 +192,11 @@ intelligence:
       - openssl.org
       - oss.sonatype.org
       - ocsp.digicert.com
+      - pagead2.googlesyndication.com
       - perfetto.dev
+      - pinterest.com
+      - play.google.com
+      - plus.google.com
       - proxy.example.com
       - profficialsite.origin.mediaservices.windows.net
       - purl.org
@@ -146,11 +204,15 @@ intelligence:
       - qthttp.apple.com.edgesuite.net
       - publicsuffix.org
       - pubs.opengroup.org
+      - pubads.g.doubleclick.net
+      - repository.swisssign.com
       - react.dev
       - reactnative.dev
       - reactnavigation.org
       - relaxng.org
       - reports.exodus-privacy.eu.org
+      - rockapp.app
+      - sbsettings.app
       - scripts.sil.org
       - semver.org
       - source.android.com
@@ -163,21 +225,32 @@ intelligence:
       - test.playready.microsoft.com
       - time.android.com
       - tribby.com
+      - twitter.com
       - type.googleapis.com
+      - schemas.android.com
+      - schemas.microsoft.com
       - www.android.com
       - www.apache.org
+      - www.accv.es
       - www.aiim.org
       - www.ascendercorp.com
       - www.ascc.net
       - www.bouncycastle.org
+      - www.cert.fnmt.es
       - www.ccil.org
       - www.color.org
+      - www.d-trust.net
       - www.digicert.com
       - www.domain.dom
       - www.eclipse.org
       - www.example.com
+      - www.firmaprofesional.com
+      - www.facebook.com
       - www.fontisto.com
       - www.gnu.org
+      - www.googleadservices.com
+      - www.google.com
+      - www.gstatic.com
       - www.iana.org
       - www.iec.ch
       - www.ietf.org
@@ -192,17 +265,23 @@ intelligence:
       - www.openssl.org
       - www.openwrt.org
       - www.pcfreetime.com
+      - www.quovadisglobal.com
       - www.rfc-editor.org
       - www.softwarebitmaker.com
       - www.staff.science.uu.nl
       - www.srgb.com
       - www.tensorflow.org
+      - www.trustcenter.de
       - www.unoosa.org
+      - www.usertrust.com
       - www.videolan.org
       - www.w3.org
       - wixtoolset.org
+      - www2.public-trust.com
+      - wwww.certigna.fr
       - www.zte.com.cn
       - xiph.org
+      - xr.me
       - xml.org
       - xmlpull.org
       - yaml.org
@@ -229,7 +308,10 @@ intelligence:
       - '^[a-z0-9_-]+\.hardware\..*\.info$'
       - '^console\.info$'
       - '^(?:cacerts|crl\d*|ocsp)\.'
+      - '^com\.google\.app$'
       - '^io\.sentry\.'
+      - '^measurement(?:\.[a-z0-9_-]+)*\.app$'
+      - '^\d+measurement\.app$'
       - '^nav\.app$'
       - '^org\.bouncycastle\.'
       - '^okhttp3\.internal\.'
@@ -273,13 +355,49 @@ intelligence:
       - '^literal/length$'
       - '^guide/topics/text/autofill-services$'
       - '^/source\.android\.com/'
+      - '^/Please$'
+      - '^topics/topic-name$'
+      - '^clockevents/arm/arch_timer$'
       - '^/?storage\.googleapis\.com/(?:downloads\.webmproject\.org/|exoplayer-test-media(?:[-/]|$)|wvmedia/)'
       - '^https?://storage\.googleapis\.com/(?:downloads\.webmproject\.org/|exoplayer-test-media(?:[-/]|$)|wvmedia/)'
+      - '^https?://%s(?:/|$)'
+      - '^https?://%s/%s/%s$'
+      - '(?i)^https?://(?:default\.url|x)/?$'
+      - '(?i)^http://filesystem\.local(?:/|$)'
+      - '(?i)^https?://accounts\.google\.com/o/oauth2/revoke\?token=$'
+      - '(?i)^https?://app-measurement\.com/(?:a|s/d)/?$'
+      - '(?i)^https?://(?:crl\.|ocsp\.)[a-z0-9.-]+/'
+      - '(?i)^https?://(?:repository\.swisssign\.com|(?:www\.)?(?:accv\.es|cert\.fnmt\.es|d-trust\.net|firmaprofesional\.com|quovadisglobal\.com|trustcenter\.de|usertrust\.com|public-trust\.com|certigna\.fr))(?:/|$)'
+      - '(?i)^ldap://directory\.d-trust\.net/'
+      - '(?i)^https?://issuetracker\.google\.com(?:/|$)'
+      - '(?i)^https?://google\.com/search\?'
+      - '(?i)^http://g\.co/dev/'
+      - '(?i)^https?://goo\.gl/[A-Za-z0-9]+$'
+      - '(?i)^https?://plus\.google\.com/?$'
+      - '(?i)^https?://play\.google\.com/store(?:/|$)'
+      - '(?i)^https?://play\.google\.com/store/apps/details'
+      - '(?i)^/play\.google\.com/store/apps/details'
+      - '(?i)^https?://www\.googleapis\.com/auth/'
+      - '(?i)^/www\.googleapis\.com/auth/'
       - '(?i)(?:^https?://|^/)?(?:downloads\.webmproject\.org|vod\.leasewebcdn\.com|ipv4\.bouygues\.testdebit\.info)(?:/|$)'
       - '(?i)(?:^https?://|^/)?(?:[^/\s]+\.)?storage\.googleapis\.com/(?:downloads\.webmproject\.org/|exoplayer-test-media(?:[-/]|$)|shaka-demo-assets/|wvmedia/)'
       - '(?i)(?:^https?://|^/)?pubads\.g\.doubleclick\.net/.*external/(?:ad_rule|single_ad)_samples'
       - '(?i)^https?://(?:docs\.rs|pubs\.opengroup\.org|purl\.oclc\.org|relaxng\.org|www\.ascc\.net|www\.gnu\.org|www\.oasis-open\.org|www\.tensorflow\.org)(?:/|$)'
       - '(?i)^https?://(?:developer\.microsoft\.com/.*/microsoft-edge/webview2|github\.com/(?:clap-rs|tauri-apps)/|www\.w3\.org/|www\.digicert\.com/|ocsp\.digicert\.com/|crl\.[^/]*digicert\.com/)'
+      - '(?i)^https?://github\.com/.*/(?:issues|blob/.*/Troubleshooting|tree|wiki|blob/master/src/scss/)'
+      - '(?i)^https?://docs\.swmansion\.com/.*troubleshooting'
+      - '(?i)^https?://firebase\.google\.com/(?:docs|support)(?:/|$)'
+      - '(?i)^https?://firebase-settings\.crashlytics\.com/spi/v2/platforms/android/gmp/%s/settings$'
+      - '(?i)^https?://firebaseremoteconfig(?:realtime)?\.googleapis\.com/v1/projects/%s/'
+      - '(?i)^https?://(?:admob-gmats\.uc\.r\.appspot\.com|googleads\.g\.doubleclick\.net|pubads\.g\.doubleclick\.net|imasdk\.googleapis\.com|pagead2\.googlesyndication\.com|www\.googleadservices\.com)(?:[,/]|$)'
+      - '(?i)^https?://www\.google\.com/(?:dfp/|$)'
+      - '(?i)^https?://(?:pinterest\.com/pin/create|twitter\.com/intent|www\.facebook\.com/sharer|plus\.google\.com/share)'
+      - '(?i)^https?://www\.gstatic\.com/ct/log_list/'
+      - '(?i)^https?://schemas\.android\.com/'
+      - '(?i)^https?://www\.google\.com/?$'
+      - '(?i)^https?://(?:aomedia\.org|dashif\.org)/'
+      - '(?i)^http://schemas\.microsoft\.com/DRM/2007/03/protocols/AcquireLicense$'
+      - '(?i)^http://bitmovin\.com/?$'
       - '(?i)^https?://(?:dummy\.test|no\.url\.provided\.local|style=|www\.?$)(?:/|$)'
       - '(?i)(?:^|[\\/])\.cargo[\\/]registry[\\/]src[\\/]index\.crates\.io'
       - '(?i)(?:^|[\\/])rustc[\\/][0-9a-f]{20,}[\\/]library[\\/]'
@@ -485,6 +603,17 @@ secret_scan:
   max_binary_strings: 100000
   max_container_depth: 2
   enable_specialized_parsers: true
+  post_persist_rescan_artifact_types:
+    - firmware
+    - elf
+    - binary
+    - msi
+    - msix
+    - appx
+    - msixbundle
+    - appxbundle
+    - exe
+    - dll
 firmware:
   families_enabled:
     - android_ota_ab
@@ -651,3 +780,13 @@ tools:
     binary:
       - capa
       - floss
+    msix: &windows_package_tools
+      - unzip
+      - file
+      - rabin2
+      - capa
+      - floss
+      - openssl
+    appx: *windows_package_tools
+    msixbundle: *windows_package_tools
+    appxbundle: *windows_package_tools

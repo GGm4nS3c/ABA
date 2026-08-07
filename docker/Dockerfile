@@ -70,7 +70,11 @@ ARG GRYPE_VERSION=v0.96.0
 ARG CAPA_RULES_VERSION=v9.4.0
 
 COPY docker/vendor-tools /tmp/vendor-tools
+COPY docker/install-worker-system-deps.sh /tmp/install-worker-system-deps.sh
 COPY docker/install-worker-tools.sh /tmp/install-worker-tools.sh
+
+RUN bash /tmp/install-worker-system-deps.sh \
+    && rm -f /tmp/install-worker-system-deps.sh
 
 RUN bash /tmp/install-worker-tools.sh \
     && rm -f /tmp/install-worker-tools.sh

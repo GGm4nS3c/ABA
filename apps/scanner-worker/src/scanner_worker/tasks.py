@@ -357,7 +357,7 @@ def run_analysis_job(job_id: str) -> dict[str, object]:
     with session_scope() as session:
         job = session.get(Job, job_id)
         if not job:
-            raise ValueError(f"job_not_found:{job_id}")
+            return {"ok": False, "status": "job_not_found", "job_id": job_id}
         if job.cancel_requested:
             job.status = "cancelled"
             job.phase = "cancelled"

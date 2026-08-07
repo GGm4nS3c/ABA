@@ -20,6 +20,35 @@ class ArtifactClassifierTest(unittest.TestCase):
                 archive.writestr("classes.dex", b"dex\n035")
             self.assertEqual(classify_artifact_content(target), "apk")
 
+    def test_classifies_msix_by_package_markers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "demo.msix"
+            with zipfile.ZipFile(target, "w") as archive:
+                archive.writestr("[Content_Types].xml", "<Types/>")
+                archive.writestr("AppxManifest.xml", "<Package/>")
+                archive.writestr("AppxBlockMap.xml", "<BlockMap/>")
+            self.assertEqual(classify_artifact_content(target), "msix")
+            self.assertEqual(infer_artifact_type(target), ("msix", "binary_smoke_test"))
+
+    def test_classifies_appx_bundle_by_manifest_marker(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "demo.appxbundle"
+            with zipfile.ZipFile(target, "w") as archive:
+                archive.writestr("[Content_Types].xml", "<Types/>")
+                archive.writestr("AppxMetadata/AppxBundleManifest.xml", "<Bundle/>")
+            self.assertEqual(classify_artifact_content(target), "appxbundle")
+            self.assertEqual(infer_artifact_type(target), ("appxbundle", "binary_smoke_test"))
+
+    def test_classifies_msix_when_manifest_is_after_large_payload_inventory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "large.msix"
+            with zipfile.ZipFile(target, "w") as archive:
+                for index in range(450):
+                    archive.writestr(f"Assets/item-{index}.dat", b"x")
+                archive.writestr("[Content_Types].xml", "<Types/>")
+                archive.writestr("AppxManifest.xml", "<Package/>")
+            self.assertEqual(classify_artifact_content(target), "msix")
+
     def test_classifies_firmware_by_tar_contents(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "agent.tar.gz"

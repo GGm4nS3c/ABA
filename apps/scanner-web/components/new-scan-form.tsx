@@ -131,7 +131,7 @@ export function NewScanForm({ projectId, projectName }: { projectId: string; pro
         <input
           className="rounded-xl border border-dashed border-white/20 bg-slate-950 px-4 py-3 text-sm text-slate-300"
           type="file"
-          accept=".apk,.aab,.ipa,.bin,.img,.fw,.zip,.tar,.tar.gz,.tgz,.elf,.so,.exe,.dll,.msi"
+          accept=".apk,.aab,.ipa,.bin,.img,.fw,.zip,.tar,.tar.gz,.tgz,.elf,.so,.exe,.dll,.msi,.msix,.appx,.msixbundle,.appxbundle"
           onChange={(event) => setFile(event.target.files?.[0] ?? null)}
         />
         {file ? (

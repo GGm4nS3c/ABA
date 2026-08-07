@@ -229,6 +229,143 @@ class PersistRunArtifactsTest(unittest.TestCase):
                 str(Path(persisted["persisted_dir"]) / "script-results" / "observables" / "summary.json"),
             )
 
+    def test_rewrite_persisted_analysis_paths_skips_apk_post_persist_rescan(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            run_dir = root / "run"
+            source_file = run_dir / "jadx" / "sources" / "com" / "example" / "app" / "ApiClient.java"
+            source_file.parent.mkdir(parents=True)
+            source_file.write_text("class ApiClient { String u = \"https://api.example.test/v1\"; }\n", encoding="utf-8")
+            (run_dir / "report.json").write_text("{}", encoding="utf-8")
+            report = {
+                "artifact": {
+                    "path": "/samples/app.apk",
+                    "type": "apk",
+                    "app_name": "Demo APK",
+                    "project_name": "Demo",
+                },
+                "scan": {"status": "success"},
+                "summary": {},
+                "findings": {
+                    "domains": [
+                        {
+                            "value": "api.example.test",
+                            "source": "regex_static",
+                            "location": {"path": str(source_file), "line": 1},
+                            "canonical_path": str(source_file),
+                        }
+                    ],
+                    "urls": [
+                        {
+                            "value": "https://api.example.test/v1",
+                            "source": "regex_static",
+                            "location": {"path": str(source_file), "line": 1},
+                            "canonical_path": str(source_file),
+                        }
+                    ],
+                    "api_endpoints": [
+                        {
+                            "value": "https://api.example.test/v1",
+                            "source": "regex_static",
+                            "location": {"path": str(source_file), "line": 1},
+                            "canonical_path": str(source_file),
+                        }
+                    ],
+                    "candidate_secrets": [],
+                },
+                "artifacts": {"run_dir": str(run_dir), "scan_roots": [str(source_file.parent)]},
+            }
+            persisted = _persist_run_artifacts(run_dir, report, artifacts_root=root / "artifacts")
+
+            with (
+                patch("scanner_mcp.server._run_materialization_phase") as materialization,
+                patch("scanner_mcp.server._run_exhaustive_secret_scan") as secret_scan,
+            ):
+                _rewrite_persisted_analysis_paths(report, persisted)
+
+            materialization.assert_not_called()
+            secret_scan.assert_not_called()
+            self.assertIn("observable_raw_paths", report["artifacts"])
+            self.assertTrue((Path(persisted["persisted_dir"]) / "script-results" / "observables" / "raw" / "domains.jsonl").exists())
+            self.assertEqual(report["observable_summary"]["domains_count"], 1)
+            self.assertEqual(report["observable_summary"]["urls_count"], 1)
+            self.assertEqual(report["observable_summary"]["endpoints_count"], 1)
+            self.assertNotIn("api_endpoints", report["findings"])
+
+    def test_rewrite_persisted_analysis_paths_keeps_firmware_post_persist_rescan(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            run_dir = root / "run"
+            source_file = run_dir / "android-ota" / "mnt" / "system" / "etc" / "config.txt"
+            source_file.parent.mkdir(parents=True)
+            source_file.write_text("https://firmware.example.test\n", encoding="utf-8")
+            (run_dir / "report.json").write_text("{}", encoding="utf-8")
+            report = {
+                "artifact": {
+                    "path": "/samples/fw.zip",
+                    "type": "firmware",
+                    "app_name": "Demo FW",
+                    "project_name": "Demo",
+                },
+                "scan": {"status": "success"},
+                "summary": {},
+                "findings": {"domains": [], "urls": [], "candidate_secrets": []},
+                "artifacts": {"run_dir": str(run_dir)},
+            }
+            persisted = _persist_run_artifacts(run_dir, report, artifacts_root=root / "artifacts")
+
+            fake_materialization = {
+                "readable_material_registry": [],
+                "materialization_coverage": {
+                    "total_files": 1,
+                    "materialized_files": 1,
+                    "blocked_files": 0,
+                    "error_files": 0,
+                    "uncovered_files": 0,
+                },
+            }
+            fake_secret_scan = {
+                "file_inventory": [],
+                "secret_scan_layers_run": ["text_tree"],
+                "secret_scan_coverage": {
+                    "total_files": 1,
+                    "analyzed_files": 1,
+                    "blocked_files": 0,
+                    "error_files": 0,
+                    "skipped_files": 0,
+                    "uncovered_files": 0,
+                    "by_layer": {"text_tree": 1},
+                    "by_kind": {"text": 1},
+                },
+                "secret_scan_summary": {
+                    "candidate_secrets_count": 0,
+                    "files_with_candidate_secrets": 0,
+                    "blocked_items_count": 0,
+                    "high_value_secret_files_count": 0,
+                },
+                "blocked_items": [],
+                "high_value_secret_files": [],
+                "findings": {
+                    "domains": [],
+                    "urls": [],
+                    "repo_urls": [],
+                    "endpoints": [],
+                    "api_endpoints": [],
+                    "ips": [],
+                    "candidate_secrets": [],
+                },
+            }
+
+            with (
+                patch("scanner_mcp.server._run_materialization_phase", return_value=fake_materialization) as materialization,
+                patch("scanner_mcp.server._run_exhaustive_secret_scan", return_value=fake_secret_scan) as secret_scan,
+            ):
+                _rewrite_persisted_analysis_paths(report, persisted)
+
+            materialization.assert_called_once()
+            secret_scan.assert_called_once()
+            self.assertEqual(report["secret_scan_coverage"]["analyzed_files"], 1)
+
     def test_rewrite_object_paths_compacts_large_redundant_maps(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

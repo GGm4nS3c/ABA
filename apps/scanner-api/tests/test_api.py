@@ -129,9 +129,62 @@ class ScannerAPITest(unittest.TestCase):
         self.assertEqual(events_response.status_code, 200)
         self.assertTrue(events_response.json()["items"])
 
+        from scanner_core.db import session_scope
+        from scanner_core.models import Job
+
+        with session_scope() as session:
+            job = session.get(Job, job_id)
+            assert job is not None
+            job.status = "cancelled"
+            job.phase = "cancelled"
+
         delete_response = self.client.delete(f"/api/v1/jobs/{job_id}")
         self.assertEqual(delete_response.status_code, 200)
         self.assertTrue(delete_response.json()["ok"])
+
+    def test_delete_active_job_requests_cancel_and_blocks_delete(self) -> None:
+        from scanner_core.db import session_scope
+        from scanner_core.job_store import create_job, get_project
+        from scanner_core.models import Job
+
+        project = self._create_project(name="Proyecto Activo")
+        with session_scope() as session:
+            project_row = get_project(session, project["id"])
+            assert project_row is not None
+            job = create_job(
+                session,
+                project=project_row,
+                artifact_name="active.apk",
+                storage_path="pending://upload",
+                artifact_type_hint="apk",
+            )
+            job.status = "running"
+            job.phase = "analysis"
+            job.celery_task_id = "celery-active-1"
+            job_id = job.id
+
+        with patch.object(self.api_main.celery_app.control, "revoke") as revoke_mock:
+            delete_response = self.client.delete(f"/api/v1/jobs/{job_id}")
+
+        self.assertEqual(delete_response.status_code, 409)
+        self.assertEqual(delete_response.json()["detail"]["reason"], "job_cancel_required_before_delete")
+        revoke_mock.assert_called_once_with(
+            "celery-active-1",
+            terminate=True,
+            signal="SIGTERM",
+            reply=True,
+            timeout=5,
+        )
+
+        with session_scope() as session:
+            job = session.get(Job, job_id)
+            assert job is not None
+            self.assertEqual(job.status, "cancelled")
+            self.assertTrue(job.cancel_requested)
+
+        second_delete = self.client.delete(f"/api/v1/jobs/{job_id}")
+        self.assertEqual(second_delete.status_code, 200)
+        self.assertTrue(second_delete.json()["ok"])
 
     def test_job_events_tail_returns_last_events_in_chronological_order(self) -> None:
         from scanner_core.db import session_scope
@@ -223,12 +276,24 @@ class ScannerAPITest(unittest.TestCase):
             with patch.object(self.api_main.celery_app.control, "revoke") as revoke_mock:
                 delete_response = self.client.delete(f"/api/v1/projects/{project['id']}")
 
+        self.assertEqual(delete_response.status_code, 409)
+        self.assertEqual(delete_response.json()["detail"]["reason"], "project_has_active_jobs")
+        revoke_mock.assert_called_once_with(
+            "celery-task-123",
+            terminate=True,
+            signal="SIGTERM",
+            reply=True,
+            timeout=5,
+        )
+
+        with patch.object(self.api_main, "_project_results_dir", side_effect=project_dir_patch):
+            delete_response = self.client.delete(f"/api/v1/projects/{project['id']}")
+
         self.assertEqual(delete_response.status_code, 200)
         payload = delete_response.json()
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["deleted_project_id"], project["id"])
         self.assertEqual(payload["deleted_jobs"], 2)
-        revoke_mock.assert_called_once_with("celery-task-123", terminate=True)
 
         projects_response = self.client.get("/api/v1/projects")
         self.assertEqual(projects_response.status_code, 200)
@@ -617,6 +682,62 @@ class ScannerAPITest(unittest.TestCase):
 
         outside_response = self.client.get(f"/api/v1/jobs/{job_id}/observables/domains?view=raw")
         self.assertEqual(outside_response.status_code, 400)
+
+    def test_presentation_filters_hide_configured_observables_without_rewriting_raw(self) -> None:
+        from scanner_core.db import session_scope
+        from scanner_core.job_store import create_job, get_project
+
+        project = self._create_project(name="Filtered Observable Project", description="")
+        results_dir = Path(self.tempdir.name) / "results" / "filtered-observable-run"
+        raw_dir = results_dir / "script-results" / "observables" / "raw"
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        domains_raw = raw_dir / "domains.jsonl"
+        domains_cleaned = raw_dir / "domains_cleaned.jsonl"
+        noisy = {"kind": "domain", "normalized_value": "github.com", "raw_value": "github.com"}
+        useful = {"kind": "domain", "normalized_value": "api.customer-backend.internal", "raw_value": "api.customer-backend.internal"}
+        domains_raw.write_text("\n".join(json.dumps(item) for item in [noisy, useful]) + "\n", encoding="utf-8")
+        domains_cleaned.write_text("\n".join(json.dumps(item) for item in [noisy, useful]) + "\n", encoding="utf-8")
+        report_path = results_dir / "report.json"
+        payload = {
+            "findings": {"domains": [noisy, useful]},
+            "observable_summary": {"domains_count": 2, "total_observables": 2},
+            "artifacts": {
+                "observable_raw_paths": {"domains": str(domains_raw)},
+                "observable_cleaned_paths": {"domains": str(domains_cleaned)},
+            },
+        }
+        report_path.write_text(json.dumps(payload), encoding="utf-8")
+
+        with session_scope() as session:
+            project_row = get_project(session, project["id"])
+            assert project_row is not None
+            job = create_job(
+                session,
+                project=project_row,
+                artifact_name="demo.apk",
+                storage_path="fs:///tmp/demo.apk",
+                artifact_type_hint="apk",
+            )
+            job.results_path = str(results_dir)
+            job.final_report_path = str(report_path)
+            job_id = job.id
+
+        raw_response = self.client.get(f"/api/v1/jobs/{job_id}/observables/domains?view=raw&presentation_filters=true")
+        self.assertEqual(raw_response.status_code, 200)
+        self.assertEqual(raw_response.json()["total"], 2)
+
+        cleaned_response = self.client.get(f"/api/v1/jobs/{job_id}/observables/domains?view=cleaned&presentation_filters=true")
+        self.assertEqual(cleaned_response.status_code, 200)
+        cleaned_payload = cleaned_response.json()
+        self.assertEqual(cleaned_payload["total"], 1)
+        self.assertEqual(cleaned_payload["items"][0]["normalized_value"], "api.customer-backend.internal")
+
+        report_response = self.client.get(f"/api/v1/jobs/{job_id}/report?compact=false&presentation_filters=true")
+        self.assertEqual(report_response.status_code, 200)
+        report_payload = report_response.json()
+        self.assertEqual(report_payload["observable_summary"]["domains_count"], 1)
+        self.assertEqual([item["normalized_value"] for item in report_payload["findings"]["domains"]], ["api.customer-backend.internal"])
+        self.assertTrue(report_payload["presentation_filters"]["enabled"])
 
     def test_create_embedded_apk_review_child_job(self) -> None:
         from scanner_core.db import session_scope

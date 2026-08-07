@@ -785,6 +785,65 @@ class AnalysisSynthesisTest(unittest.TestCase):
         self.assertEqual(card["artifact_scope"], "elf_binary_analysis")
         self.assertIn("ELF", card["narrative"])
 
+    def test_build_analysis_exposes_windows_package_identity_and_scope(self) -> None:
+        report = {
+            "run_id": "msix-summary-card",
+            "artifact": {
+                "path": "/samples/demo.msix",
+                "type": "msix",
+                "artifact_name": "demo",
+                "app_name": "Demo Desktop",
+                "package": "Vendor.Demo",
+                "project_name": "WindowsProject",
+            },
+            "scan": {"status": "success", "tools_used": ["unzip", "rabin2", "capa"], "errors": []},
+            "findings": {
+                "domains": [],
+                "urls": [],
+                "ips": [],
+                "repo_urls": [],
+                "endpoints": [],
+                "candidate_secrets": [],
+                "decoded_hits": [],
+                "vulnerabilities": [],
+            },
+            "windows_package_analysis": {
+                "format": "msix",
+                "status": "success",
+                "manifests": [
+                    {
+                        "identity": {"Name": "Vendor.Demo", "Publisher": "CN=Vendor", "Version": "1.2.3.4"},
+                        "properties": {"DisplayName": "Demo Desktop", "PublisherDisplayName": "Vendor"},
+                        "capabilities": [
+                            {"name": "internetClient", "restricted": False},
+                            {"name": "runFullTrust", "restricted": True},
+                        ],
+                        "applications": [{"Id": "App", "Executable": "Demo.exe"}],
+                        "full_trust_requested": True,
+                    }
+                ],
+                "pe_inventory": [{"member_name": "Demo.exe", "metadata_analyzed": True, "deep_analyzed": True}],
+                "signatures": [],
+                "summary": {
+                    "manifest_count": 1,
+                    "capabilities_count": 2,
+                    "applications_count": 1,
+                    "pe_count": 1,
+                    "pe_metadata_analyzed_count": 1,
+                    "pe_deep_analyzed_count": 1,
+                    "signature_present": False,
+                    "full_trust_requested": True,
+                },
+            },
+        }
+        with patch("scanner_mcp.analysis._search_duckduckgo", return_value=[]):
+            analysis = build_analysis(report, run_dir=Path("/tmp"))
+
+        self.assertEqual(analysis["identity"]["artifact_class"], "windows_application_package")
+        self.assertEqual(analysis["identity"]["vendor"], "Vendor")
+        self.assertEqual(analysis["agent_summary_card"]["artifact_scope"], "windows_package_static_analysis")
+        self.assertEqual(analysis["windows_package_analysis"]["summary"]["pe_count"], 1)
+
     def test_build_analysis_exposes_materialization_observables_and_intelligence(self) -> None:
         report = {
             "run_id": "intelligence-visible",

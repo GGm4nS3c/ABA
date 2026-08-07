@@ -43,6 +43,8 @@ BINARY_HINT_TOKENS = {
     "exe",
     "dll",
     "msi",
+    "msix",
+    "appx",
     "pe",
 }
 
@@ -76,6 +78,13 @@ FIRMWARE_ARCHIVE_MARKERS = (
 
 ELF_EXTENSIONS = (".elf", ".so", ".ko")
 PE_EXTENSIONS = (".exe", ".dll", ".msi")
+MSIX_EXTENSIONS = (".msix", ".appx", ".msixbundle", ".appxbundle")
+MSIX_PACKAGE_MARKERS = {
+    "appxmanifest.xml",
+    "appxblockmap.xml",
+    "appxsignature.p7x",
+}
+MSIX_BUNDLE_MANIFEST = "appxmetadata/appxbundlemanifest.xml"
 
 
 def _normalized_hint(text: str | None) -> str:
@@ -126,9 +135,19 @@ def _classify_zip(path: Path) -> str | None:
         return None
     try:
         with zipfile.ZipFile(path) as archive:
-            names = [name.lower() for name in archive.namelist()[:400]]
+            archive_names = archive.namelist()
+            names = [name.lower() for name in archive_names[:400]]
+            package_names = {name.lower().strip("/") for name in archive_names}
     except Exception:
         return None
+    suffix = path.suffix.lower()
+    if MSIX_BUNDLE_MANIFEST in package_names:
+        return "msixbundle" if suffix == ".msixbundle" else "appxbundle"
+    if "appxmanifest.xml" in package_names and (
+        "[content_types].xml" in package_names
+        or any(marker in package_names for marker in MSIX_PACKAGE_MARKERS - {"appxmanifest.xml"})
+    ):
+        return "msix" if suffix == ".msix" else "appx"
     if any(name.rsplit("/", 1)[-1] in APK_MARKERS for name in names):
         return "apk"
     if any(name.endswith(".dex") for name in names):
@@ -189,6 +208,8 @@ def classify_artifact_content(path: Path, artifact_context: str | None = None) -
         return "firmware"
     if any(suffixes.endswith(ext) for ext in ELF_EXTENSIONS):
         return "elf"
+    if any(suffixes.endswith(ext) for ext in MSIX_EXTENSIONS):
+        return suffixes.rsplit(".", 1)[-1]
     if any(suffixes.endswith(ext) for ext in PE_EXTENSIONS):
         return "binary"
     return classify_artifact_context(artifact_context)

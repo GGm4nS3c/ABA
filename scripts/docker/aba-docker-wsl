@@ -65,6 +65,7 @@ MINIO_ROOT_PASSWORD=minioadmin
 MOBSF_USERNAME=mobsf
 MOBSF_PASSWORD=mobsf
 MOBSF_API_KEY=
+MOBSF_WEB_PORT=8000
 
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8001
 WEB_PORT=3443
@@ -128,7 +129,7 @@ scan() {
   local artifact_type="${1:-}"
   local artifact_path="${2:-}"
   if [ -z "$artifact_type" ] || [ -z "$artifact_path" ]; then
-    printf 'Usage: scripts/docker/aba-docker-wsl scan <apk|firmware|msi|elf> <artifact> --project <name> [--context <text>] [--external-tools|--no-external-tools] [--intelligence] [--auto-embedded]\n' >&2
+    printf 'Usage: scripts/docker/aba-docker-wsl scan <apk|firmware|msi|msix|appx|msixbundle|appxbundle|elf> <artifact> --project <name> [--context <text>] [--external-tools|--no-external-tools] [--intelligence] [--auto-embedded]\n' >&2
     exit 2
   fi
   shift 2
@@ -219,7 +220,7 @@ Commands:
   logs        Follow logs. Extra args are passed to docker compose logs.
   validate    Validate compose config, health, imports and worker tools.
   scan        Upload an artifact through the Docker API:
-              scan <apk|firmware|msi|elf> <artifact> --project <name>
+              scan <apk|firmware|msi|msix|appx|msixbundle|appxbundle|elf> <artifact> --project <name>
 EOF
 }
 

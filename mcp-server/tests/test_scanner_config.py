@@ -86,8 +86,9 @@ class ScannerConfigTest(unittest.TestCase):
         config = load_scanner_config()["config"]
         self.assertEqual(
             supported_extensions_for_lane("binary_smoke_test", config),
-            [".dll", ".exe", ".msi"],
+            [".appx", ".appxbundle", ".dll", ".exe", ".msi", ".msix", ".msixbundle"],
         )
+        self.assertEqual(result_type_dir_name("msix", config), "MSIX_Results")
 
     def test_missing_project_name_returns_error(self) -> None:
         result = server.apk_smoke_test("/tmp/demo.apk", "")

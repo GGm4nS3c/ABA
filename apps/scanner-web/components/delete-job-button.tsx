@@ -25,6 +25,9 @@ export function DeleteJobButton({
       await deleteJob(jobId);
       router.push("/jobs");
       router.refresh();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "No se pudo eliminar el job.");
+      router.refresh();
     } finally {
       setLoading(false);
     }

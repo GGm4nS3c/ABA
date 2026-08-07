@@ -26,6 +26,8 @@ browser -> scanner-web -> scanner-api -> redis/celery -> scanner-worker -> scann
 
 El worker materializa el artefacto, clasifica lane, ejecuta análisis determinista, persiste artefactos, y solo si está habilitado ejecuta IA/Codex.
 
+Las lanes públicas actuales cubren APK, firmware, ELF/binarios, MSI y paquetes Windows MSIX/AppX. MSIX/AppX se inspecciona como contenedor ZIP firmado: no se instala ni se ejecuta.
+
 ## Docker
 
 El compose portable levanta:

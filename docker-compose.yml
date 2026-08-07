@@ -46,8 +46,7 @@ services:
       DJANGO_SUPERUSER_USERNAME: ${MOBSF_USERNAME:-mobsf}
       DJANGO_SUPERUSER_PASSWORD: ${MOBSF_PASSWORD:-mobsf}
     ports:
-      - "8000:8000"
-      - "1337:1337"
+      - "${MOBSF_WEB_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api_docs', timeout=5)\" || exit 1"]
       interval: 30s

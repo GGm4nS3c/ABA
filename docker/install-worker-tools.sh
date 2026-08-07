@@ -9,38 +9,29 @@ VENDOR_TOOLS_DIR="${VENDOR_TOOLS_DIR:-/tmp/vendor-tools}"
 
 mkdir -p "$TOOLS_DIR" "$CAPA_RULES_DIR" /opt/scanner/downloads
 
-apt-get update
-apt-get install -y --no-install-recommends \
-  binutils \
-  binwalk \
-  build-essential \
-  bzip2 \
-  ca-certificates \
-  cpio \
-  curl \
-  e2fsprogs \
-  erofs-utils \
-  file \
-  jq \
-  less \
-  libmagic1 \
-  lz4 \
-  openjdk-17-jre-headless \
-  openssl \
-  p7zip-full \
-  pkg-config \
-  procps \
-  ripgrep \
-  squashfs-tools \
-  tar \
-  unzip \
-  xz-utils \
-  zip
+download_file() {
+  local url="$1"
+  local destination="$2"
+  local partial="${destination}.part"
 
-for package_name in aapt android-sdk-libsparse-utils apktool radare2; do
-  apt-get install -y --no-install-recommends "$package_name" || true
-done
-rm -rf /var/lib/apt/lists/*
+  mkdir -p "$(dirname "$destination")"
+  rm -f "$partial"
+  curl \
+    --fail \
+    --http1.1 \
+    --location \
+    --silent \
+    --show-error \
+    --retry 6 \
+    --retry-all-errors \
+    --retry-delay 3 \
+    --connect-timeout 30 \
+    --max-time 900 \
+    --output "$partial" \
+    "$url"
+  test -s "$partial"
+  mv -f "$partial" "$destination"
+}
 
 install_release_tool() {
   local url="$1"
@@ -49,7 +40,7 @@ install_release_tool() {
   local binary_path
 
   tmp_dir="$(mktemp -d)"
-  curl -fsSL "$url" -o "$tmp_dir/tool.tar.gz"
+  download_file "$url" "$tmp_dir/tool.tar.gz"
   tar -xzf "$tmp_dir/tool.tar.gz" -C "$tmp_dir"
   binary_path="$(find "$tmp_dir" -type f -name "$binary_name" -perm /111 | head -1)"
   if [ -z "$binary_path" ]; then
@@ -75,7 +66,7 @@ done
 
 if ! find "$CAPA_RULES_DIR" -type f \( -name '*.yml' -o -name '*.yaml' \) -print -quit | grep -q .; then
   tmp_dir="$(mktemp -d)"
-  curl -fsSL "https://github.com/mandiant/capa-rules/archive/refs/tags/${CAPA_RULES_VERSION}.zip" -o /opt/scanner/downloads/capa-rules.zip
+  download_file "https://github.com/mandiant/capa-rules/archive/refs/tags/${CAPA_RULES_VERSION}.zip" /opt/scanner/downloads/capa-rules.zip
   unzip -q /opt/scanner/downloads/capa-rules.zip -d "$tmp_dir"
   rules_root="$(find "$tmp_dir" -maxdepth 1 -type d -name 'capa-rules-*' | head -1)"
   if [ -z "$rules_root" ]; then
@@ -97,15 +88,15 @@ if command -v apktool >/dev/null 2>&1; then ln -sf "$(command -v apktool)" "$TOO
 if command -v rabin2 >/dev/null 2>&1; then ln -sf "$(command -v rabin2)" "$TOOLS_DIR/rabin2"; fi
 
 if [ ! -x "$TOOLS_DIR/jadx" ]; then
-  curl -fsSL "https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip" -o /opt/scanner/downloads/jadx.zip
+  download_file "https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip" /opt/scanner/downloads/jadx.zip
   mkdir -p /opt/scanner/jadx
   unzip -q /opt/scanner/downloads/jadx.zip -d /opt/scanner/jadx
   ln -sf /opt/scanner/jadx/bin/jadx "$TOOLS_DIR/jadx"
 fi
 
 if [ ! -x "$TOOLS_DIR/apktool" ]; then
-  curl -fsSL "https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scripts/linux/apktool" -o "$TOOLS_DIR/apktool"
-  curl -fsSL "https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_${APKTOOL_VERSION}.jar" -o "$TOOLS_DIR/apktool.jar"
+  download_file "https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scripts/linux/apktool" "$TOOLS_DIR/apktool"
+  download_file "https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_${APKTOOL_VERSION}.jar" "$TOOLS_DIR/apktool.jar"
   chmod +x "$TOOLS_DIR/apktool"
 fi
 
@@ -113,8 +104,14 @@ install_release_tool "https://github.com/gitleaks/gitleaks/releases/download/v${
 install_release_tool "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_linux_amd64.tar.gz" "trufflehog"
 install_release_tool "https://github.com/ssut/payload-dumper-go/releases/download/${PAYLOAD_DUMPER_GO_VERSION}/payload-dumper-go_${PAYLOAD_DUMPER_GO_VERSION}_linux_amd64.tar.gz" "payload-dumper-go"
 
-curl -fsSL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b "$TOOLS_DIR" "$SYFT_VERSION"
-curl -fsSL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b "$TOOLS_DIR" "$GRYPE_VERSION"
+syft_release="${SYFT_VERSION#v}"
+grype_release="${GRYPE_VERSION#v}"
+install_release_tool \
+  "https://github.com/anchore/syft/releases/download/${SYFT_VERSION}/syft_${syft_release}_linux_amd64.tar.gz" \
+  "syft"
+install_release_tool \
+  "https://github.com/anchore/grype/releases/download/${GRYPE_VERSION}/grype_${grype_release}_linux_amd64.tar.gz" \
+  "grype"
 
 if [ -f "$VENDOR_TOOLS_DIR/avbtool" ]; then
   install -m 0755 "$VENDOR_TOOLS_DIR/avbtool" "$TOOLS_DIR/avbtool"

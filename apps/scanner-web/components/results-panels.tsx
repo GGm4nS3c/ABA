@@ -40,11 +40,23 @@ export function ResultsPanels({
   const identity = (analysis.identity ?? {}) as AnyRecord;
   const findingsReport = (analysis.findings_report ?? []) as AnyRecord[];
   const agentSummaryCard = (analysis.agent_summary_card ?? {}) as AnyRecord;
-  const observableSummary = (analysis.observable_summary ?? {}) as AnyRecord;
+  const presentationFilters = (report.presentation_filters ?? analysis.presentation_filters ?? {}) as AnyRecord;
+  const observableSummary = ((presentationFilters.enabled ? report.observable_summary ?? analysis.observable_summary : analysis.observable_summary ?? report.observable_summary) ?? {}) as AnyRecord;
   const prefilterSummary = (analysis.prefilter_summary ?? {}) as AnyRecord;
   const aiBudgetMetrics = (analysis.ai_budget_metrics ?? {}) as AnyRecord;
   const intelligenceSummary = (analysis.intelligence_summary ?? {}) as AnyRecord;
   const intelligenceReviews = (analysis.intelligence_reviews ?? {}) as Record<string, AnyRecord>;
+  const windowsPackageAnalysis = (analysis.windows_package_analysis ?? report.windows_package_analysis ?? {}) as AnyRecord;
+  const windowsPackageSummary = (windowsPackageAnalysis.summary ?? {}) as AnyRecord;
+  const windowsPackageManifests = Array.isArray(windowsPackageAnalysis.manifests)
+    ? (windowsPackageAnalysis.manifests as AnyRecord[])
+    : [];
+  const windowsPackagePeInventory = Array.isArray(windowsPackageAnalysis.pe_inventory)
+    ? (windowsPackageAnalysis.pe_inventory as AnyRecord[])
+    : [];
+  const windowsPackageSignatures = Array.isArray(windowsPackageAnalysis.signatures)
+    ? (windowsPackageAnalysis.signatures as AnyRecord[])
+    : [];
   const embeddedArtifactCatalog = ((analysis.embedded_artifact_catalog ?? report.embedded_artifact_catalog ?? []) as AnyRecord[]).filter(Boolean);
   const findings = (report.findings ?? {}) as Record<string, AnyRecord[]>;
   const scan = (report.scan ?? {}) as AnyRecord;
@@ -54,7 +66,7 @@ export function ResultsPanels({
   const summaryLimitations = Array.isArray(agentSummaryCard.limitations) ? (agentSummaryCard.limitations as string[]) : [];
   const rawObservablePaths = (((report.artifacts ?? {}) as AnyRecord).observable_raw_paths ?? {}) as Record<string, string>;
   const observableCleanedPaths = ((((report.artifacts ?? {}) as AnyRecord).observable_cleaned_paths ?? analysis.observable_cleaned_paths ?? {}) as Record<string, string>);
-  const observableCleaningSummary = (analysis.observable_cleaning_summary ?? report.observable_cleaning_summary ?? {}) as AnyRecord;
+  const observableCleaningSummary = ((presentationFilters.enabled ? report.observable_cleaning_summary ?? analysis.observable_cleaning_summary : analysis.observable_cleaning_summary ?? report.observable_cleaning_summary) ?? {}) as AnyRecord;
   const prefilterBuckets = ((prefilterSummary.buckets ?? {}) as Record<string, AnyRecord>);
   const aiBudgetBuckets = ((aiBudgetMetrics.buckets ?? {}) as Record<string, AnyRecord>);
   const rawVulnerabilities = (findings.vulnerabilities ?? []) as AnyRecord[];
@@ -233,6 +245,8 @@ export function ResultsPanels({
         return "ELF/binario";
       case "binary_static_analysis":
         return "binario estático";
+      case "windows_package_static_analysis":
+        return "paquete Windows MSIX/AppX";
       default:
         return String(value ?? "análisis");
     }
@@ -506,8 +520,11 @@ export function ResultsPanels({
     if (!rawPath && !cleanPath) return null;
     const bucketPrefilter = prefilterBuckets[bucket.key] ?? (bucket.legacyKey ? prefilterBuckets[bucket.legacyKey] ?? {} : {});
     const bucketCleaning = ((((observableCleaningSummary.buckets ?? {}) as Record<string, AnyRecord>)[bucket.key] ?? (bucket.legacyKey ? ((observableCleaningSummary.buckets ?? {}) as Record<string, AnyRecord>)[bucket.legacyKey] ?? {} : {})) as AnyRecord);
-    const rawCount = Number(bucketCleaning.raw_count ?? bucketPrefilter.raw_count ?? observableSummary[bucket.countKey] ?? (bucket.legacyCountKey ? observableSummary[bucket.legacyCountKey] ?? 0 : 0));
-    const cleanedCount = Number(bucketCleaning.cleaned_count ?? rawCount);
+    const summaryCount = Number(observableSummary[bucket.countKey] ?? (bucket.legacyCountKey ? observableSummary[bucket.legacyCountKey] ?? 0 : 0));
+    const rawCount = Number(bucketCleaning.raw_count ?? bucketPrefilter.raw_count ?? summaryCount);
+    const cleanedCount = presentationFilters.enabled && !["ips", "secrets"].includes(bucket.key)
+      ? summaryCount
+      : Number(bucketCleaning.cleaned_count ?? (summaryCount || rawCount));
     const review = intelligenceReviews[bucket.key] ?? (bucket.legacyKey ? intelligenceReviews[bucket.legacyKey] : undefined);
     const finalSelectedCount = Number(review?.selected_count ?? 0);
     const primaryCount = bucket.key === "ips" || bucket.key === "secrets"
@@ -606,6 +623,106 @@ export function ResultsPanels({
         ) : null}
       </Card>
 
+      {Object.keys(windowsPackageAnalysis).length ? (
+        <Card className="space-y-5">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+            <div>
+              <div className="flex items-center gap-2 text-xs uppercase tracking-[0.25em] text-sky-300">
+                <FileJson className="h-4 w-4" />
+                <span>Paquete Windows</span>
+              </div>
+              <h2 className="mt-2 text-2xl font-semibold text-white">MSIX/AppX y binarios contenidos</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-400">
+                Inventario determinista del manifiesto, capabilities, aplicaciones, firma y ejecutables PE del paquete.
+              </p>
+            </div>
+            {windowsPackageAnalysis.analysis_path ? (
+              <a
+                className="inline-flex items-center gap-2 rounded-lg border border-sky-400/20 bg-sky-400/10 px-3 py-2 text-xs text-sky-100"
+                href={buildVscodeHref(String(windowsPackageAnalysis.analysis_path), 1) ?? undefined}
+              >
+                Abrir análisis JSON
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            ) : null}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            {[
+              ["Manifiestos", windowsPackageSummary.manifest_count],
+              ["Capabilities", windowsPackageSummary.capabilities_count],
+              ["Aplicaciones", windowsPackageSummary.applications_count],
+              ["Binarios PE", windowsPackageSummary.pe_count],
+              ["PE profundos", windowsPackageSummary.pe_deep_analyzed_count]
+            ].map(([label, value]) => (
+              <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4" key={String(label)}>
+                <p className="text-xs uppercase tracking-[0.18em] text-slate-400">{String(label)}</p>
+                <p className="mt-2 text-3xl font-semibold text-white">{String(value ?? 0)}</p>
+              </div>
+            ))}
+          </div>
+          {windowsPackageManifests.map((manifest, manifestIndex) => {
+            const packageIdentity = (manifest.identity ?? {}) as AnyRecord;
+            const capabilities = Array.isArray(manifest.capabilities) ? (manifest.capabilities as AnyRecord[]) : [];
+            const applications = Array.isArray(manifest.applications) ? (manifest.applications as AnyRecord[]) : [];
+            return (
+              <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4" key={`${String(manifest.member_name ?? "manifest")}-${manifestIndex}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium text-white">{String(packageIdentity.Name ?? manifest.member_name ?? "Manifest")}</p>
+                  <span className="rounded-full border border-sky-400/20 bg-sky-400/10 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-sky-100">
+                    {String(manifest.manifest_kind ?? "package")}
+                  </span>
+                  {manifest.full_trust_requested ? (
+                    <span className="rounded-full border border-rose-400/30 bg-rose-400/10 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-rose-100">
+                      full trust
+                    </span>
+                  ) : null}
+                </div>
+                <div className="mt-3 grid gap-2 text-sm text-slate-300 md:grid-cols-2">
+                  <p>Publisher: <span className="break-all text-white">{String(packageIdentity.Publisher ?? "unknown")}</span></p>
+                  <p>Versión: <span className="text-white">{String(packageIdentity.Version ?? "unknown")}</span></p>
+                  <p>Arquitectura: <span className="text-white">{String(packageIdentity.ProcessorArchitecture ?? "unknown")}</span></p>
+                  <p>Aplicaciones: <span className="text-white">{applications.length}</span></p>
+                </div>
+                {capabilities.length ? (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {capabilities.slice(0, 24).map((capability, index) => (
+                      <span
+                        className={`rounded-full border px-2 py-1 text-xs ${capability.restricted ? "border-rose-400/25 bg-rose-400/10 text-rose-100" : "border-cyan-400/20 bg-cyan-400/10 text-cyan-100"}`}
+                        key={`${String(capability.name ?? "capability")}-${index}`}
+                      >
+                        {String(capability.name ?? "unknown")}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+          {windowsPackagePeInventory.length ? (
+            <div>
+              <p className="text-xs uppercase tracking-[0.2em] text-amber-300">Binarios PE</p>
+              <div className="mt-3 grid gap-2 lg:grid-cols-2">
+                {windowsPackagePeInventory.slice(0, 12).map((item, index) => (
+                  <div className="rounded-lg border border-white/10 bg-black/30 p-3 text-sm" key={`${String(item.member_name ?? "pe")}-${index}`}>
+                    <p className="break-all font-mono text-white">{String(item.member_name ?? "unknown")}</p>
+                    <p className="mt-1 break-words text-xs text-slate-400">{String(item.file_description ?? "Sin descripción de formato")}</p>
+                    <div className="mt-2 flex flex-wrap gap-2 text-[10px] uppercase tracking-[0.14em]">
+                      <span className="rounded border border-white/10 px-2 py-1 text-slate-300">metadata {item.metadata_analyzed ? "sí" : "no"}</span>
+                      <span className="rounded border border-white/10 px-2 py-1 text-slate-300">capa/floss {item.deep_analyzed ? "sí" : "no"}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {windowsPackageSignatures.length ? (
+            <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm text-amber-100">
+              Firma presente. Se extrajo metadata PKCS#7 cuando fue compatible, pero no se validó criptográficamente toda la cadena ni el AppxBlockMap.
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
+
       {intelligenceCards.length ? (
         <div className="grid gap-6">
           <Card className="grid gap-4">
@@ -701,6 +818,11 @@ export function ResultsPanels({
           <p className="text-sm text-slate-400">
             Evidencia extraída por bucket desde strings, recursos y artefactos materializados para apoyar la revisión principal del scanner.
           </p>
+          {presentationFilters.enabled ? (
+            <p className="rounded-xl border border-cyan-400/15 bg-cyan-400/5 px-3 py-2 text-xs leading-6 text-cyan-100">
+              Esta vista aplica dinámicamente la limpieza de dominios/rutas configurada actualmente. Los archivos raw y artefactos originales se conservan sin cambios.
+            </p>
+          ) : null}
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {rawObservableCards}
           </div>

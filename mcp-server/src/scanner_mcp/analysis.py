@@ -231,6 +231,7 @@ def build_analysis(
         "boot_artifacts": report.get("boot_artifacts", []),
         "apk_inventory": report.get("apk_inventory", []),
         "apex_inventory": report.get("apex_inventory", []),
+        "windows_package_analysis": report.get("windows_package_analysis", {}),
         "embedded_artifact_catalog": report.get("embedded_artifact_catalog", []),
         "cert_keystore_inventory": report.get("cert_keystore_inventory", []),
         "sbom": report.get("sbom", {}),
@@ -406,6 +407,8 @@ def _determine_artifact_scope(report: dict[str, Any], analysis: dict[str, Any]) 
         return "apk_deep_analysis"
     if artifact_type == "elf":
         return "elf_binary_analysis"
+    if artifact_type in {"msix", "appx", "msixbundle", "appxbundle"}:
+        return "windows_package_static_analysis"
     return "binary_static_analysis"
 
 
@@ -484,6 +487,22 @@ def _build_agent_summary_coverage(report: dict[str, Any], analysis: dict[str, An
                 "Búsqueda de IOC de red, secretos y configuraciones embebidas.",
             ]
         )
+    elif artifact_type in {"msix", "appx", "msixbundle", "appxbundle"}:
+        package_analysis = analysis.get("windows_package_analysis", {}) or {}
+        package_summary = package_analysis.get("summary", {}) or {}
+        analyzed.extend(
+            [
+                "Manifiesto MSIX/AppX revisado para identidad, publisher, capabilities, dependencias, aplicaciones y extensiones.",
+                (
+                    f"Inventario PE: {int(package_summary.get('pe_metadata_analyzed_count') or 0)} binarios con metadata y "
+                    f"{int(package_summary.get('pe_deep_analyzed_count') or 0)} con análisis capa/FLOSS."
+                ),
+                "Búsqueda de IOC de red, secretos y configuraciones sobre el contenido materializado.",
+            ]
+        )
+        if package_summary.get("signature_present"):
+            analyzed.append("Bloque AppxSignature.p7x localizado y metadata PKCS#7 extraída cuando fue compatible.")
+            not_analyzed.append("No se realizó validación criptográfica completa de la cadena y del AppxBlockMap.")
     else:
         analyzed.extend(
             [
@@ -886,6 +905,7 @@ def render_analysis_markdown(report: dict[str, Any], analysis: dict[str, Any]) -
     ai_budget_metrics = analysis.get("ai_budget_metrics", {}) or {}
     intelligence_summary = analysis.get("intelligence_summary", {}) or {}
     intelligence_reviews = analysis.get("intelligence_reviews", {}) or {}
+    windows_package = analysis.get("windows_package_analysis", {}) or {}
     lines = [
         "# Informe Analítico",
         "",
@@ -1015,6 +1035,48 @@ def render_analysis_markdown(report: dict[str, Any], analysis: dict[str, Any]) -
             lines.append(f"- Evidencia: `{item.get('type', 'signal')}` -> `{item.get('value', '')}`")
         if family.get("pivot_reason"):
             lines.append(f"- Pivot: {family.get('pivot_reason')}")
+    if windows_package:
+        package_summary = windows_package.get("summary", {}) or {}
+        manifests = list(windows_package.get("manifests") or [])
+        lines.extend(
+            [
+                "",
+                "## Paquete Windows MSIX/AppX",
+                f"- Estado: `{windows_package.get('status', 'unknown')}`",
+                f"- Formato: `{windows_package.get('format', artifact.get('type', 'unknown'))}`",
+                f"- Manifiestos: {int(package_summary.get('manifest_count') or 0)}",
+                f"- Aplicaciones declaradas: {int(package_summary.get('applications_count') or 0)}",
+                f"- Capabilities: {int(package_summary.get('capabilities_count') or 0)}",
+                f"- Binarios PE: {int(package_summary.get('pe_count') or 0)}",
+                f"- Binarios con análisis profundo: {int(package_summary.get('pe_deep_analyzed_count') or 0)}",
+                f"- Firma presente: `{bool(package_summary.get('signature_present'))}`",
+                f"- Full trust solicitado: `{bool(package_summary.get('full_trust_requested'))}`",
+            ]
+        )
+        for manifest in manifests[:4]:
+            package_identity = manifest.get("identity", {}) or {}
+            lines.append(
+                f"- Identidad: `{package_identity.get('Name', 'unknown')}` "
+                f"versión `{package_identity.get('Version', 'unknown')}` publisher `{package_identity.get('Publisher', 'unknown')}`"
+            )
+            capability_names = [
+                str(item.get("name") or "")
+                for item in manifest.get("capabilities", [])
+                if str(item.get("name") or "").strip()
+            ]
+            if capability_names:
+                lines.append(f"- Capabilities declaradas: {', '.join(capability_names[:20])}")
+        for item in list(windows_package.get("pe_inventory") or [])[:12]:
+            lines.append(
+                f"- PE `{item.get('member_name', 'unknown')}`: metadata=`{bool(item.get('metadata_analyzed'))}`, "
+                f"profundo=`{bool(item.get('deep_analyzed'))}`"
+            )
+        for signature in list(windows_package.get("signatures") or [])[:4]:
+            lines.append(
+                f"- Firma `{signature.get('member_name', 'AppxSignature.p7x')}`: certificados="
+                f"`{signature.get('certificate_parse_status', 'unknown')}`, verificación="
+                f"`{signature.get('cryptographic_verification', 'not_performed')}`"
+            )
     lines.extend(["", "## Clasificación OWASP Mobile Top 10"])
     categories = owasp_mobile.get("categories", [])
     if categories:
@@ -1335,6 +1397,39 @@ def _infer_local_identity(report: dict[str, Any]) -> dict[str, Any]:
             classification = "likely"
         rationale = (
             "La identificación local se apoya en strings, protocolos, rutas y endpoints extraídos del binario ELF."
+        )
+    elif artifact_type in {"msix", "appx", "msixbundle", "appxbundle"}:
+        artifact_class = "windows_application_package"
+        package_analysis = report.get("windows_package_analysis", {}) or {}
+        manifests = list(package_analysis.get("manifests") or [])
+        primary_manifest = manifests[0] if manifests else {}
+        identity_data = primary_manifest.get("identity", {}) or {}
+        properties = primary_manifest.get("properties", {}) or {}
+        package_name = str(identity_data.get("Name") or package or "").strip()
+        publisher = str(properties.get("PublisherDisplayName") or identity_data.get("Publisher") or "").strip()
+        if package_name:
+            evidence.append({"type": "package_identity", "value": package_name})
+            label = str(properties.get("DisplayName") or app_name or package_name)
+            classification = "identified"
+            confidence = "high"
+        if publisher:
+            evidence.append({"type": "publisher", "value": publisher})
+            vendor = publisher
+        version = str(identity_data.get("Version") or "").strip()
+        if version:
+            evidence.append({"type": "package_version", "value": version})
+        capability_names = [
+            str(item.get("name") or "")
+            for manifest in manifests
+            for item in manifest.get("capabilities", [])
+            if str(item.get("name") or "").strip()
+        ]
+        if capability_names:
+            evidence.append({"type": "capabilities", "value": ", ".join(capability_names[:12])})
+        purpose = "paquete de aplicación Windows MSIX/AppX"
+        rationale = (
+            "La identificación local se apoya en AppxManifest/AppxBundleManifest, identidad del paquete, "
+            "publisher, capabilities y ejecutables PE declarados."
         )
     else:
         artifact_class = artifact_type
